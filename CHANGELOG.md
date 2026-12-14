@@ -5,6 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Build
+- Tesseract builds on Windows: `TesseractConventionPlugin` looked for `cmake`, `ninja` and `llvm-strip` without the
+  `.exe` the SDK's and NDK's programs have there, so no APK could be built on a Windows machine.
+
 ## [0.7.0-beta.8] - 2026-11-13
 
 ### For readers

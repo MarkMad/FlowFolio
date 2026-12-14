@@ -70,16 +70,19 @@ abstract class BuildTesseractTask : DefaultTask() {
     @TaskAction
     fun build() {
         val sdk = File(sdkDir.get())
-        val cmake = File(sdk, "cmake/${cmakeVersion.get()}/bin/cmake").also { check(it.isFile) { "no cmake at $it" } }
-        val ninja = File(sdk, "cmake/${cmakeVersion.get()}/bin/ninja").also { check(it.isFile) { "no ninja at $it" } }
+        val windows = System.getProperty("os.name").startsWith("Windows")
+        // The SDK's and NDK's programs end in .exe on Windows.
+        val exe = if (windows) ".exe" else ""
+        val cmake = File(sdk, "cmake/${cmakeVersion.get()}/bin/cmake$exe").also { check(it.isFile) { "no cmake at $it" } }
+        val ninja = File(sdk, "cmake/${cmakeVersion.get()}/bin/ninja$exe").also { check(it.isFile) { "no ninja at $it" } }
         val ndk = File(sdk, "ndk/${ndkVersion.get()}").also { check(it.isDirectory) { "no NDK at $it" } }
         val toolchain = File(ndk, "build/cmake/android.toolchain.cmake")
         val host = when {
-            System.getProperty("os.name").startsWith("Windows") -> "windows-x86_64"
+            windows -> "windows-x86_64"
             System.getProperty("os.name").startsWith("Mac") -> "darwin-x86_64"
             else -> "linux-x86_64"
         }
-        val strip = File(ndk, "toolchains/llvm/prebuilt/$host/bin/llvm-strip")
+        val strip = File(ndk, "toolchains/llvm/prebuilt/$host/bin/llvm-strip$exe")
             .also { check(it.isFile) { "no llvm-strip at $it" } }
 
         val src = File(temporaryDir, "src")
