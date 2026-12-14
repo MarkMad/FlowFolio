@@ -14,9 +14,10 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Narrator Mode's voice (ADR-0059): the phone's own speech engine, Google's where it is installed, as ReadEra uses it.
- * It starts at once (nothing to download), reads numbers, acronyms and words spelled alike but said differently from
- * the sentence around them, and offers its online voices and its offline ones.
+ * Narrator Mode's voice (ADR-0059, ADR-0060): the phone's default speech engine, the one chosen in the phone's
+ * text-to-speech settings. Google's engine, the usual default, starts at once (nothing to download), reads numbers,
+ * acronyms and words spelled alike but said differently from the sentence around them, and offers its online voices
+ * and its offline ones.
  *
  * A page is queued sentence by sentence, each sentence one utterance, so the engine says each as a whole. The
  * reader learns which sentence is under way ([speak]'s `onSegment`) and which word within it (`onWord`, from the
@@ -25,10 +26,9 @@ import kotlinx.coroutines.CompletableDeferred
  */
 internal class Narrator(context: Context) {
     private val ready = CompletableDeferred<Boolean>()
-    private val engine: String? = preferredEngine(context)
-    private val tts = TextToSpeech(context.applicationContext, { status ->
+    private val tts = TextToSpeech(context.applicationContext) { status ->
         ready.complete(status == TextToSpeech.SUCCESS)
-    }, engine)
+    }
 
     /** Each utterance's sample rate and when it started playing, to show its words when they are heard. */
     private val sampleRates = ConcurrentHashMap<String, Int>()
@@ -282,17 +282,7 @@ internal class Narrator(context: Context) {
         private const val PLACE_PARTS = 3
         private const val PREVIEW_ID = "preview"
         private const val MILLIS = 1000L
-        const val GOOGLE_ENGINE = "com.google.android.tts"
         private val main = Handler(Looper.getMainLooper())
-
-        /** Google's engine where the phone has it (its voices are the ones ReadEra reads with), else the default. */
-        fun preferredEngine(context: Context): String? {
-            val engines = runCatching {
-                context.packageManager.queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
-                    .map { it.serviceInfo.packageName }
-            }.getOrDefault(emptyList())
-            return GOOGLE_ENGINE.takeIf { it in engines }
-        }
 
         /** Opens the phone's text-to-speech settings, where voices are installed and the engine chosen. */
         fun settingsIntent(): Intent =
