@@ -1,7 +1,7 @@
 # ADR-0060: Read with the phone's default speech engine
 
-- **Status:** Accepted (owner, 2026-12-14). Supersedes the engine choice in ADR-0059, decision 1 ("It prefers
-  Google's engine where it is installed"). The rest of ADR-0059 stands.
+- **Status:** Proposed (2026-12-14). Would supersede the engine choice in ADR-0059, decision 1 ("It prefers
+  Google's engine where it is installed"). The rest of ADR-0059 would stand.
 - **Date:** 2026-12-14
 - **Deciders:** product owner, lead engineer
 - **Phase:** maintenance after sign-off
@@ -12,7 +12,7 @@ ADR-0059 moved Narrator Mode to Android's `TextToSpeech` and asked it for Google
 by name whenever the phone had it, so FlowFolio read with the voices ReadEra reads with. Only a phone without
 Google's engine got the engine chosen in the phone's text-to-speech settings.
 
-That overrides a choice the reader has made on purpose. On the owner's test phone the default engine is another
+That overrides a choice the reader has made on purpose. On a contributor's test phone the default engine is another
 installed engine, yet FlowFolio read with Google's, and nothing in FlowFolio said why or offered a way round it.
 
 ## Options considered
