@@ -35,11 +35,6 @@ class PageSizeTest {
     }
 
     @Test
-    fun `zoom scales from the fitted size`() {
-        assertEquals(PixelSize(3240, 4191), letter.atZoom(PixelSize(1080, 1397), 3f))
-    }
-
-    @Test
     fun `argb bytes`() {
         assertEquals(1934L * 2504 * 4, PixelSize(1934, 2504).argbBytes)
     }

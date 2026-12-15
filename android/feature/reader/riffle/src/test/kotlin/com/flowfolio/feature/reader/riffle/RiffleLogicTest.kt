@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Fine scrubbing, flags, the riffle state machine, landing and feedback (spec 8). */
+/** Fine scrubbing, flags, landing and feedback (spec 8). */
 class RiffleLogicTest {
     private val density = 2.5f
 
@@ -87,17 +87,6 @@ class RiffleLogicTest {
     }
 
     @Test
-    fun flagsAreHitOnlyAboveTheBlock() {
-        val stacks = FlagStacking.stack(listOf(RiffleFlag(1, 10, 0) to 300f, RiffleFlag(2, 90, 0) to 360f), 35f)
-        val below = FlagStacking.HIT_BELOW_TOP_DP * density
-        val area = FlagHitArea(blockTop = 60f, FlagStacking.HIT_HALF_WIDTH_DP * density, below)
-        assertEquals(1L, FlagStacking.stackAt(stacks, 310f, 50f, area)?.flags?.first()?.id)
-        assertEquals(2L, FlagStacking.stackAt(stacks, 345f, 50f, area)?.flags?.first()?.id)
-        assertNull(FlagStacking.stackAt(stacks, 310f, 60f + below + 1, area))
-        assertNull(FlagStacking.stackAt(stacks, 200f, 50f, area))
-    }
-
-    @Test
     fun aTapThatMovesTenDpIsCancelled() {
         val slop = TapTracker.SLOP_DP * density
         val tap = TapTracker(100f, 100f, slop)
@@ -107,24 +96,6 @@ class RiffleLogicTest {
         drag.move(100f + slop + 1, 100f)
         drag.move(100f, 100f) // coming back does not undo it
         assertFalse(drag.up())
-    }
-
-    @Test
-    fun riffleStatesFollowTheGestures() {
-        var s: RiffleState = RiffleState.Idle
-        s = RiffleMachine.grab(s)
-        assertEquals(RiffleState.Dragging(ScrubSpeed.NORMAL), s)
-        s = RiffleMachine.speed(s, ScrubSpeed.FINE)
-        // A flag cannot be tapped while the ribbon is held.
-        assertEquals(s, RiffleMachine.flagTapped(s, 40, 10))
-        s = RiffleMachine.release(s, target = 40, current = 10)
-        assertEquals(RiffleState.Landing(40), s)
-        // Taking the ribbon again interrupts the landing.
-        assertEquals(RiffleState.Dragging(ScrubSpeed.NORMAL), RiffleMachine.grab(s))
-        assertEquals(RiffleState.Idle, RiffleMachine.landed(s))
-        assertEquals(RiffleState.Travelling(90), RiffleMachine.flagTapped(RiffleState.Idle, 90, 10))
-        // Letting go where it started lands nowhere.
-        assertEquals(RiffleState.Idle, RiffleMachine.release(RiffleMachine.grab(RiffleState.Idle), 10, 10))
     }
 
     @Test

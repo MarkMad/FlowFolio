@@ -18,11 +18,10 @@ class ChromeTimerTest {
     }
 
     @Test
-    fun interactionRestartsTheCountdownButPageTurnsDoNot() {
+    fun interactionRestartsTheCountdown() {
         val t = ChromeTimer(AutoHide.S5, now = 0)
         t.interacted(3_000)
         assertFalse(t.tick(7_999))
-        t.pageTurned()
         assertTrue(t.tick(8_000))
     }
 

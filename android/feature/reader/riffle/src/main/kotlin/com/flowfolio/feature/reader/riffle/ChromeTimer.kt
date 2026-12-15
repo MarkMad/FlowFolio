@@ -41,13 +41,13 @@ class ChromeTimer(autoHide: AutoHide, now: Long) {
     private var since = now
     private val pauses = HashSet<ChromePause>()
 
-    /** A tap, drag or other touch on the chrome (strip, ribbon, flags, top bar, popovers). */
+    /**
+     * A tap, drag or other touch on the chrome (strip, ribbon, flags, top bar, popovers). A page turn is not one, so
+     * fast readers still reach the clean view.
+     */
     fun interacted(now: Long) {
         since = now
     }
-
-    /** A page turned. Deliberately does not restart the countdown, so fast readers still reach the clean view. */
-    fun pageTurned() = Unit
 
     fun hold(reason: ChromePause) {
         pauses += reason

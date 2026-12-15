@@ -3,6 +3,8 @@ package com.flowfolio.core.data
 import com.flowfolio.core.model.Book
 import com.flowfolio.core.model.StorageMode
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -109,7 +111,9 @@ class DefaultFolderSync(
                 folder.seen.forEach { append(it).append('\n') }
             }
         )
-        tmp.renameTo(target)
+        // Replace the old state in one step. File.renameTo cannot replace an existing file on Windows (the JVM tests),
+        // so a folder's second save was lost there.
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun fileOf(treeUri: String): File {
