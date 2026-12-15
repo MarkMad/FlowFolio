@@ -16,6 +16,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   it off the panel, and on a small phone the Narrator Mode panel scrolls, so nothing in it is cut off.
 - **Every speed button shows its speed.** On a narrow phone the last of the narrator's speed buttons read "2"
   rather than "2×": the buttons now share the room evenly when they don't all fit.
+- **The narrator reads on through a page turn.** A sentence a page break cut in two was read as two, with the
+  voice stopping at the bottom of the page and starting again at the top of the next, in the middle of the
+  sentence. It is now read as one sentence, and the page turns after it.
+- **No paper sounds while the narrator reads.** The page flip and the riffle stay quiet in Narrator Mode, so the
+  voice is the only sound.
 
 ### Design system
 - `FlowFolioSegmented` lays its options out with `SegmentRow`: each takes its label's width plus a padding that
@@ -23,6 +28,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   the last. Where the options fit, nothing moves (the component screenshots are unchanged).
 
 ### Narrator
+- `SpeechText.stitchCrossPage` also finishes a sentence the page break cuts (`carrySentence`): where a page ends
+  without a sentence's end and the next goes on in lower case (not a list marker), the next page's words up to that
+  sentence's end, at most 400 characters within its first paragraph, join the page's last sentence and are left
+  out at the top of the next. Engines that synthesize nothing ahead (ListenEasy) leave up to 0.8 s before each
+  utterance's first sound, which was heard in the middle of the sentence. `startingOn` keeps only the hyphenated
+  word, so narration started on a page still reads it from its top.
+- `ReaderSounds` stays quiet while `narrating`, and the narrator's page turns no longer ask for a flip
+  (`PageStack.follow`, `ScrollReader`, `FollowJumps`).
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
   superseding ADR-0059's engine choice). `preferredEngine` and `GOOGLE_ENGINE` are gone; the manifest's
   `TTS_SERVICE` query stays, since Android 11+ needs it to see any engine.

@@ -19,7 +19,7 @@ import com.flowfolio.feature.reader.riffle.RiffleSounds
 /**
  * The reader's paper sounds (ADR-0025), each with its own setting and loudness: the riffle while the scrubber's ribbon
  * drags, and a page flip for every turn (curl or slide, by tap or swipe) and every landing. Scroll has no turns, so no
- * flips.
+ * flips. None play while Narrator Mode reads (owner, 2026-12-16): the voice is the only sound then.
  */
 internal class ReaderSounds(private val sounds: RiffleSounds) {
     /** The latest settings; updated after each composition, so reading them never recomposes anything. */
@@ -30,15 +30,18 @@ internal class ReaderSounds(private val sounds: RiffleSounds) {
             sounds.flipVolume = value.turnVolume
         }
 
+    /** Narrator Mode is reading: the page sounds keep quiet. */
+    var narrating = false
+
     fun riffle(feedback: RiffleFeedback) {
-        if (settings.riffleSound) sounds.play(feedback)
+        if (settings.riffleSound && !narrating) sounds.play(feedback)
     }
 
     fun stopRiffle() = sounds.stopRiffle()
 
     /** A page turning toward the end of the book ([forward]) or back toward its start. */
     fun turn(forward: Boolean) {
-        if (settings.turnSound) sounds.flip(forward)
+        if (settings.turnSound && !narrating) sounds.flip(forward)
     }
 
     /** The flip at the turn sound's loudness, whatever its switch says: lets its volume slider be heard. */
@@ -62,9 +65,13 @@ internal val LocalReaderSounds = staticCompositionLocalOf<ReaderSounds?> { null 
 @Composable
 internal fun rememberReaderSounds(viewModel: ReaderViewModel): ReaderSounds {
     val settings by viewModel.userSettings.collectAsStateWithLifecycle()
+    val narrating by viewModel.narrating.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val sounds = remember { ReaderSounds(RiffleSounds(context)) }
-    SideEffect { sounds.settings = settings }
+    SideEffect {
+        sounds.settings = settings
+        sounds.narrating = narrating
+    }
     DisposableEffect(sounds) { onDispose { sounds.release() } }
     // In the reader the volume keys set the page sounds' volume (the media stream, ADR-0032), not the ringer's.
     DisposableEffect(context) {

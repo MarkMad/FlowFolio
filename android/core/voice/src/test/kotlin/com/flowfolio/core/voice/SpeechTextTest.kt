@@ -79,16 +79,69 @@ class SpeechTextTest {
             "152 HEADER\nThey bypassed the pass-\n152",
             "HEADER 153\nword protections easily."
         )
-        assertEquals("They bypassed the password", cur.trim())
-        assertEquals("protections easily.", next?.trim())
+        // The word is said whole, and the sentence it is in is finished before the page turns.
+        assertEquals("They bypassed the password protections easily.", cur.trim())
+        assertEquals("", next?.trim())
+    }
+
+    @Test
+    fun aSentenceCutByThePageBreakIsFinishedBeforeThePageTurns() {
+        val (cur, next) = SpeechText.stitchCrossPage(
+            "Voyager 2 used the gravity of Saturn, providing the",
+            "first pictures ever\ntaken of these planets. The rover came later.\nIt is still there."
+        )
+        assertEquals(
+            "Voyager 2 used the gravity of Saturn, providing the first pictures ever taken of these planets.",
+            cur.trim()
+        )
+        assertEquals("The rover came later.\nIt is still there.", next)
+        // One utterance for the whole sentence, so the voice does not stop in the middle of it.
+        assertEquals(1, SpeechText.segments(cur).size)
+    }
+
+    @Test
+    fun runningHeadsAndFoliosAreNotTakenForThePagesEdges() {
+        val (cur, next) = SpeechText.stitchCrossPage(
+            "The method goes on for a while and\n152",
+            "Running Head 153\nends here. Then more."
+        )
+        assertEquals("The method goes on for a while and ends here.", SpeechText.normalize(cur).trim())
+        assertEquals("Then more.", next?.trim())
+    }
+
+    @Test
+    fun aPageIsLeftAsItIsWhereTheBreakCutsNoSentence() {
+        // The page ends a sentence.
+        assertEquals(
+            "It ended." to "and then?",
+            SpeechText.stitchCrossPage("It ended.", "and then?")
+        )
+        // The next page starts afresh (a capital: a heading, a name, a new sentence).
+        assertEquals(
+            "It goes on" to "Chapter Two\nText.",
+            SpeechText.stitchCrossPage("It goes on", "Chapter Two\nText.")
+        )
+        // The sentence runs past the next page's first paragraph, or on for too long.
+        assertEquals(
+            "It goes on" to "and on\n\nNew paragraph.",
+            SpeechText.stitchCrossPage("It goes on", "and on\n\nNew paragraph.")
+        )
+        // The next page starts with a list item, lettered or numbered in Roman numerals.
+        assertEquals(
+            "Access for free at openstax.org" to "b. The second answer.",
+            SpeechText.stitchCrossPage("Access for free at openstax.org", "b. The second answer.")
+        )
+        assertEquals("It goes on" to "iv) The fourth.", SpeechText.stitchCrossPage("It goes on", "iv) The fourth."))
+        val long = "and " + "on ".repeat(200) + "until here."
+        assertEquals("It goes on" to long, SpeechText.stitchCrossPage("It goes on", long))
     }
 
     @Test
     fun aWordHyphenatedAcrossPagesIsSaidOnceWhole() {
         val first = "The system keeps the infor-"
         val second = "mation it needs.\nNext line here."
-        // Reading on from the first page, which already said "information": no fragment at the top.
-        assertEquals("it needs. Next line here.", SpeechText.normalize(SpeechText.continuingOnto(second, first)))
+        // Reading on from the first page, which already said "information it needs.": no fragment at the top.
+        assertEquals("Next line here.", SpeechText.normalize(SpeechText.continuingOnto(second, first)))
         // Starting on the second page: the word is said whole.
         assertEquals(
             "information it needs. Next line here.",

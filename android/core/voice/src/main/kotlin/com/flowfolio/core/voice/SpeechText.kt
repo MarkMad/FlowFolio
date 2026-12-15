@@ -56,11 +56,22 @@ object SpeechText {
     }
 
     /**
+     * Joins [currentPageRaw] to [nextPageRaw] where the page break cuts into the text, for reading on from one page to
+     * the next: a word hyphenated across the break is said whole on the current page ([stitchWord]), and a sentence
+     * the break cuts is finished there ([carrySentence]), so the voice never stops mid-sentence at a page turn. What
+     * moved is left out at the top of the next page.
+     */
+    fun stitchCrossPage(currentPageRaw: String, nextPageRaw: String?): Pair<String, String?> {
+        val (current, next) = stitchWord(currentPageRaw, nextPageRaw)
+        return carrySentence(current, next)
+    }
+
+    /**
      * Stitches a word hyphenated across the boundary between [currentPageRaw] and [nextPageRaw] so the word is
      * spoken whole on the current page and not repeated at the top of the next page.
      */
     @Suppress("ReturnCount")
-    fun stitchCrossPage(currentPageRaw: String, nextPageRaw: String?): Pair<String, String?> {
+    private fun stitchWord(currentPageRaw: String, nextPageRaw: String?): Pair<String, String?> {
         if (nextPageRaw.isNullOrBlank()) return currentPageRaw to nextPageRaw
         val curLines = stripEdgeFolios(cleanQuotesAndDashes(currentPageRaw).lines().map { it.trim() })
         val nextLines = stripEdgeFolios(cleanQuotesAndDashes(nextPageRaw).lines().map { it.trim() })
@@ -84,7 +95,7 @@ object SpeechText {
      * is said whole at the top ("information"), not as a fragment.
      */
     fun startingOn(pageRaw: String, previousPageRaw: String?): String {
-        val (previous, page) = stitchCrossPage(previousPageRaw.orEmpty(), pageRaw)
+        val (previous, page) = stitchWord(previousPageRaw.orEmpty(), pageRaw)
         if (page == null || page == pageRaw) return pageRaw
         val word = previous.trimEnd().split(' ', '\n').last()
         return "$word $page"
@@ -92,10 +103,46 @@ object SpeechText {
 
     /**
      * [pageRaw] as it is read when narration *continues* onto it from the previous page, which already said the
-     * word hyphenated across the break: the fragment at the top is left out, not said a second time.
+     * word hyphenated across the break and finished the sentence it cut: those are left out at the top, not said a
+     * second time.
      */
     fun continuingOnto(pageRaw: String, previousPageRaw: String?): String =
         stitchCrossPage(previousPageRaw.orEmpty(), pageRaw).second ?: pageRaw
+
+    /**
+     * Finishes on [current] a sentence the page break cuts: when [current] ends without a sentence's end and [next]
+     * goes on in lower case, [next]'s words up to the end of that sentence join [current]'s last line. A sentence
+     * still unfinished after [MAX_CARRY_CHARS], or past the end of [next]'s first paragraph, is left as it was.
+     */
+    @Suppress("ReturnCount")
+    private fun carrySentence(current: String, next: String?): Pair<String, String?> {
+        if (next.isNullOrBlank()) return current to next
+        // Running heads and folios at the page's edges are not where its text ends or starts.
+        val curLines = stripEdgeFolios(cleanQuotesAndDashes(current).lines().map { it.trim() }).toMutableList()
+        val nextLines = stripEdgeFolios(cleanQuotesAndDashes(next).lines().map { it.trim() })
+        val lastIdx = curLines.indexOfLast { it.isNotEmpty() }
+        val firstIdx = nextLines.indexOfFirst { it.isNotEmpty() }
+        if (lastIdx < 0 || firstIdx < 0 || TERMINAL_PUNCT.containsMatchIn(curLines[lastIdx])) return current to next
+        val opening = nextLines[firstIdx]
+        // "b." or "iv)" starts a list item, not the rest of a sentence.
+        if (!LEADING_CONTINUATION_WORD.containsMatchIn(opening) || LIST_MARKER.containsMatchIn(opening)) {
+            return current to next
+        }
+        val paragraph = nextLines.drop(firstIdx).takeWhile { it.isNotEmpty() }
+        var carried = ""
+        for ((k, line) in paragraph.withIndex()) {
+            val end = SENTENCE_END.find(line)
+            val piece = if (end != null) line.substring(0, end.range.last + 1) else line
+            carried = if (carried.isEmpty()) piece else "$carried $piece"
+            if (carried.length > MAX_CARRY_CHARS) return current to next
+            if (end != null) {
+                curLines[lastIdx] = curLines[lastIdx] + " " + carried
+                val rest = listOf(line.substring(end.range.last + 1).trim()) + nextLines.drop(firstIdx + k + 1)
+                return curLines.joinToString("\n") to rest.joinToString("\n").trimStart('\n')
+            }
+        }
+        return current to next
+    }
 
     private fun cleanQuotesAndDashes(text: String): String = text
         .replace("\r\n", "\n")
@@ -346,6 +393,9 @@ object SpeechText {
 
     /** Far under the engines' input limit (4,000 characters): only a run-on sentence is ever cut. */
     private const val MAX_SEGMENT_CHARS = 1_000
+
+    /** The most of the next page a cut sentence may take with it: a few lines, never a page. */
+    private const val MAX_CARRY_CHARS = 400
     private const val TARGET_PHRASE_CHARS = 95
     private const val MIN_PHRASE_CHARS = 60
     private const val MIN_HEADING_CHARS = 2
@@ -388,6 +438,8 @@ object SpeechText {
     private val CONTINUATION_END = Regex("[,;:\\-]$")
     private val INLINE_SPACES = Regex("[ \\t]+")
     private val WHITESPACE = Regex("\\s+")
+    private val LIST_MARKER = Regex("^(?:\\p{L}|[ivx]{1,4})[.)](?:\\s|$)")
+    private val SENTENCE_END = Regex("[.!?][\"'”’)]*(?=\\s|$)")
     private val SENTENCE_SPLIT = Regex("(?<=[.!?])(?<!(?:^|\\s)\\p{Lu}\\.)\\s+")
 
     private val ABBREVIATIONS: List<Pair<Regex, String>> = listOf(
