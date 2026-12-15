@@ -135,7 +135,9 @@ internal fun BoxScope.ReaderPanels(
             onDismiss,
             search.progress,
             search.onOpened,
-            search.onClosed
+            search.onClosed,
+            search.more,
+            search.onMore
         )
     }
     DockPanel(panel == Panel.NARRATOR, onDismiss = onDismiss) {
@@ -166,8 +168,17 @@ internal data class NarratorUi(
     val error: String? = null
 )
 
-/** The running in-book search, for [ReaderSearchPanel]: how far it has got, and the panel opening and closing. */
-internal data class SearchUi(val progress: Float? = null, val onOpened: () -> Unit = {}, val onClosed: () -> Unit = {})
+/**
+ * The running in-book search, for [ReaderSearchPanel]: how far it has got, the panel opening and closing, and whether
+ * there are more matches than the batch found ([more]), the next batch found by [onMore].
+ */
+internal data class SearchUi(
+    val progress: Float? = null,
+    val onOpened: () -> Unit = {},
+    val onClosed: () -> Unit = {},
+    val more: Boolean = false,
+    val onMore: () -> Unit = {}
+)
 
 /** `.rpanel` Contents (ADR-0052): the book's contents, and its ribbons under a second tab. */
 @Composable

@@ -56,6 +56,18 @@ class ReflowBookTest {
     }
 
     @Test
+    fun searchTextPartsBlocksSoAHeadingIsNotRunIntoItsParagraph() {
+        val book = book()
+        val (text, offsets) = book.chapterText(1)
+        assertEquals(text.length, offsets.size)
+        assertTrue(text, text.startsWith("Two\nword1 "))
+        // The break between them stands at the paragraph's start.
+        val paragraph = book.chapters[1].blocks.filterIsInstance<Block.Text>()[1]
+        assertEquals(paragraph.start, offsets[text.indexOf('\n')])
+        assertEquals(paragraph.start, offsets[text.indexOf("word1")])
+    }
+
+    @Test
     fun hrefsMapToLocators() {
         val book = book()
         assertEquals(Locator(1, 0), book.locatorOf("OEBPS/c2.xhtml"))

@@ -17,7 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   scrolls to the chapter as you type, and Go opens it.
 - **Search says when it is still looking.** In a long book, search shows "Searching… 40%" and the matches found so
   far, rather than "No matches" before it has read the book. Closing the search stops it, so it no longer keeps the
-  phone busy in the background; opening search again carries on.
+  phone busy in the background; opening search again carries on. It stops at 50 matches ("50+ matches") and
+  "Continue searching" finds the next 50 from there, so a common word no longer reads the whole book. A chapter's
+  heading and its first line no longer run together in the results ("Purnesse FamilyAs Ves" reads "Purnesse
+  Family As Ves").
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
@@ -47,6 +50,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   idle) says a search is still reading, throttled by `SearchProgress` to new matches and each hundredth. The panel
   pauses the search on closing and resumes it on opening (`SearchUi`); a stopped search cannot publish, since every
   change is made back in the view model's scope. The PDF search now also stops when typed over.
+- A search finds a batch of 50 (`SEARCH_CAP`; `SEARCH_HARD_CAP`, 500 read for 50 shown, is gone): `searchBatch`
+  walks chapters or pages from a `SearchFrom` and stops at the 51st match, returning where it is, and the
+  `SearchResult`'s `next` work goes on from there (`SearchRun.continueSearch`, `more`).
+- `ReflowBook.chapterText` parts text blocks with a newline at the next block's offset: blocks whose offsets run on
+  read as one word to search and in snippets. `snippet` no longer looks for jumps in the offsets.
 
 ### Tools
 - `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,

@@ -476,7 +476,9 @@ class ReflowBook(
 
     /**
      * [chapter]'s text for searching: its blocks in reading order with each character's chapter offset (images and
-     * islands stand as a single newline at their place, so offsets stay aligned). Used by in-book search (Phase 6 M1);
+     * islands stand as a single newline at their place, so offsets stay aligned). A newline also parts two text blocks,
+     * whose offsets may run straight on, so a heading and the paragraph after it are not one word to search or to show
+     * ("Purnesse FamilyAs Ves"); it takes the next block's offset. Used by in-book search (Phase 6 M1);
      * a big book's chapters are read aside, so searching it keeps the chapters near the reader (ADR-0061).
      */
     fun chapterText(chapter: Int): Pair<String, IntArray> {
@@ -488,6 +490,10 @@ class ReflowBook(
             when (block) {
                 is Block.Text -> {
                     val s = block.text
+                    if (text.isNotEmpty() && text.last() != SEARCH_BREAK) {
+                        text.append(SEARCH_BREAK)
+                        offsets.add(block.start)
+                    }
                     for (i in 0 until s.length) {
                         text.append(s[i])
                         offsets.add(block.start + i)
