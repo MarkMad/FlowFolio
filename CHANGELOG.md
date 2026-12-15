@@ -32,6 +32,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - Island ids are numbered per chapter (`chapter × 65,536 + n`), so they no longer depend on parse order;
   `IslandStore.VERSION` is 3, so every book's islands are drawn once more. `EpubIslands` indexes each chapter's
   islands as it is parsed (`ReflowBook.onParsed`). `EpubArchive.sizeOf` gives an entry's uncompressed size.
+- A fixed-layout page asking for a file the book lacks is refused like a request outside the book; the missing file's
+  null bytes went on into `ByteArrayInputStream` inside the WebView's request handler (`FixedEpubPageSource.serve`).
 - Contents of 30 entries or more get a chapter-number field (`ChapterFind` in `NavigationPanels.kt`); the entry is
   found by `PageLookup.chapterNumbered`: the title whose first number is the one typed, else any title with it as a
   number of its own.
