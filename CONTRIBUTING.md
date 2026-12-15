@@ -59,8 +59,8 @@ add your row there.
 
 ## Testing
 
-- JVM and Robolectric tests run in CI. On-device tests and benchmarks are run by hand — `CLAUDE.md` has the
-  commands and the traps.
+- JVM and Robolectric tests run in CI. On-device tests and benchmarks are run by hand —
+  [`docs/project-history.md`](docs/project-history.md) has the commands and the traps ("Commands", "Known issues").
 - Behaviour that only a device can show (recording, gestures, GPU memory) still deserves a test of the logic
   underneath it. There are examples in the reader's tests.
 
