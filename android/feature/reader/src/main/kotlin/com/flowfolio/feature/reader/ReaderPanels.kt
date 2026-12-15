@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -118,7 +119,8 @@ internal fun BoxScope.ReaderPanels(
         }
         RibbonList(mark.all, navigation, jump)
     }
-    DockPanel(panel == Panel.SETTINGS, onDismiss = onDismiss) {
+    // Aa changes how the page looks, so it sits over the dock and leaves more of the page in view (owner, 2026-12-15).
+    DockPanel(panel == Panel.SETTINGS, overDock = true, onDismiss = onDismiss) {
         ReaderSettingsContent(s.reflowable, s.bookFont, flow, onFlow)
     }
     DockPanel(panel == Panel.SEARCH, onDismiss = onDismiss) {
@@ -207,12 +209,15 @@ private fun ContentsHeaderless(tabs: @Composable () -> Unit, content: @Composabl
 /**
  * Every reader panel (`.rpanel`, ADR-0052): a glass card as wide as the dock (560 dp unfolded, the width less a margin
  * folded), [PANEL_GAP] above it, or above the keyboard while one is up, rising into place. [LocalDockSpace] says how
- * tall the dock is, so the gap is the same for every panel, folded and unfolded (owner, 2026-11-10).
+ * tall the dock is, so the gap is the same for every panel, folded and unfolded (owner, 2026-11-10). With [overDock]
+ * the panel comes down over the dock to the navigation bar, keeping the height it has above the dock, so the dock's
+ * height of the page shows above it.
  */
 @Composable
 private fun BoxScope.DockPanel(
     visible: Boolean,
     inner: Dp = PANEL_PADDING,
+    overDock: Boolean = false,
     onDismiss: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -220,8 +225,10 @@ private fun BoxScope.DockPanel(
     val dock = LocalDockSpace.current.height
     val ime = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     val status = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val bottom = if (ime > 0.dp) ime + PANEL_GAP else dock + PANEL_GAP
-    val room = LocalWindowInfo.current.containerDpSize.height - bottom - status - TOP_BAR_CLEARANCE
+    val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val above = if (ime > 0.dp) ime + PANEL_GAP else dock + PANEL_GAP
+    val bottom = if (ime == 0.dp && overDock) navBar + PANEL_GAP else above
+    val room = LocalWindowInfo.current.containerDpSize.height - above - status - TOP_BAR_CLEARANCE
     AnimatedVisibility(
         visible,
         Modifier
