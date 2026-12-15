@@ -14,6 +14,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   that give them real names are called by those names ("Captain Silas Blackwater") rather than numbered; Google's,
   named by codes, stay "Voice 2". "More voices" sits beside the Voice heading, so a long voice no longer pushes
   it off the panel, and on a small phone the Narrator Mode panel scrolls, so nothing in it is cut off.
+- **Every speed button shows its speed.** On a narrow phone the last of the narrator's speed buttons read "2"
+  rather than "2×": the buttons now share the room evenly when they don't all fit.
+
+### Design system
+- `FlowFolioSegmented` lays its options out with `SegmentRow`: each takes its label's width plus a padding that
+  shrinks evenly from 12 dp (`segmentPadding`) when they don't all fit, where the `Row` it replaces squeezed only
+  the last. Where the options fit, nothing moves (the component screenshots are unchanged).
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,

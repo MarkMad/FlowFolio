@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -62,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,7 +108,7 @@ fun FlowFolioSegmented(
                     .background(p.surface, pill)
             )
         }
-        Row {
+        Layout(content = {
             options.forEachIndexed { i, label ->
                 val on = i == selected
                 val ink by animateColorAsState(if (on) p.ink else p.ink2, Motion.colorSpec(), label = "segInk")
@@ -114,8 +117,7 @@ fun FlowFolioSegmented(
                         .onGloballyPositioned { bounds[i] = it.positionInParent().x to it.size.width.toFloat() }
                         .clip(pill)
                         .selectable(on, role = Role.Tab) { onSelect(i) }
-                        .heightIn(min = 34.dp)
-                        .padding(horizontal = 12.dp),
+                        .heightIn(min = 34.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -129,9 +131,38 @@ fun FlowFolioSegmented(
                     )
                 }
             }
+        }, measurePolicy = SegmentRow)
+    }
+}
+
+/** Lays the segments out in a row, each its label's width plus [segmentPadding] each side. */
+private val SegmentRow = MeasurePolicy { segments, constraints ->
+    val labels = segments.map { it.maxIntrinsicWidth(constraints.maxHeight) }
+    val pad = segmentPadding(labels.sum(), segments.size, constraints.maxWidth, SEGMENT_PAD.roundToPx())
+    val placed = segments.mapIndexed { i, segment ->
+        val w = labels[i] + 2 * pad
+        segment.measure(Constraints(minWidth = w, maxWidth = w, maxHeight = constraints.maxHeight))
+    }
+    layout(placed.sumOf { it.width }, placed.maxOfOrNull { it.height } ?: 0) {
+        var x = 0
+        placed.forEach {
+            it.placeRelative(x, 0)
+            x += it.width
         }
     }
 }
+
+/**
+ * The padding each side of a segment's label: [natural] where the [count] labels, [labels] wide together, fit in
+ * [maxWidth] with it, otherwise shrunk evenly to what does fit, so a crowded control squeezes every option a little
+ * rather than cutting the last one short.
+ */
+internal fun segmentPadding(labels: Int, count: Int, maxWidth: Int, natural: Int): Int {
+    if (count == 0 || maxWidth == Constraints.Infinity) return natural
+    return ((maxWidth - labels) / (2 * count)).coerceIn(0, natural)
+}
+
+private val SEGMENT_PAD = 12.dp
 
 /**
  * Tabs (`.tabs`, ADR-0052): labels in the third ink over a hairline; the chosen one is in ink with a 2 dp accent
