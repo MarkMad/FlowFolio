@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -78,10 +79,12 @@ fun RiffleDock(
             RiffleHeader(state, events)
             events?.let { GoToPageField(state, it) }
         }
-        // The countdown is read while drawing, so a ticking clock redraws this line and nothing else.
+        // The countdown is read while drawing, in a layer of its own, so a ticking clock redraws this line and nothing
+        // else: without the layer, each tick re-recorded the whole dock, the riffle strip included.
         val left = palette.ink.copy(alpha = 0.45f)
         Box(
             Modifier
+                .graphicsLayer()
                 .padding(horizontal = 6.dp)
                 .padding(bottom = 4.dp)
                 .fillMaxWidth()

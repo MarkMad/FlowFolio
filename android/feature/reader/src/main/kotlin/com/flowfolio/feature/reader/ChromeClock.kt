@@ -41,7 +41,8 @@ import kotlinx.coroutines.delay
  * drag, popover or open panel holds it.
  */
 @Stable
-internal class ChromeClock(autoHide: AutoHide) : ChromeControl {
+internal class ChromeClock(autoHide: AutoHide, private val now: () -> Long = SystemClock::uptimeMillis) :
+    ChromeControl {
     private val timer = ChromeTimer(autoHide, now()).apply { hide() }
 
     var shown by mutableStateOf(false)
@@ -68,8 +69,12 @@ internal class ChromeClock(autoHide: AutoHide) : ChromeControl {
     }
 
     fun tick() = sync {
-        ticked = now()
-        timer.tick(ticked)
+        val at = now()
+        timer.tick(at)
+        // Only a moving countdown needs the new time. With none (Never, or held by a panel) the line would not move,
+        // yet writing the time would redraw it, and the riffle strip with it: four times a second for as long as the
+        // chrome shows.
+        if (timer.remaining(at) != timer.remaining(ticked)) ticked = at
     }
 
     fun remaining(): Float = timer.remaining(ticked)
@@ -78,8 +83,6 @@ internal class ChromeClock(autoHide: AutoHide) : ChromeControl {
         change()
         shown = timer.state == ChromeState.VISIBLE
     }
-
-    private fun now() = SystemClock.uptimeMillis()
 }
 
 /** The chrome clock for the reader, following the auto-hide setting, ticked every frame while the chrome shows. */
