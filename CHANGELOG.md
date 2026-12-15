@@ -12,8 +12,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **See each voice's name.** In Narrator Mode the voice menu shows the phone's speech engine's own name for each
   voice under its number, and the name of the voice you chose shows under the voice button. Voices from engines
   that give them real names are called by those names ("Captain Silas Blackwater") rather than numbered; Google's,
-  named by codes, stay "Voice 2". A long voice no longer pushes "More voices" off the panel, and on a small phone
-  the Narrator Mode panel scrolls, so nothing in it is cut off.
+  named by codes, stay "Voice 2". "More voices" sits beside the Voice heading, so a long voice no longer pushes
+  it off the panel, and on a small phone the Narrator Mode panel scrolls, so nothing in it is cut off.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,

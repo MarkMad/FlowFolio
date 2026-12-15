@@ -21,7 +21,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.flowfolio.core.designsystem.ButtonStyle
 import com.flowfolio.core.designsystem.FlowFolio
+import com.flowfolio.core.designsystem.FlowFolioButton
 import com.flowfolio.core.designsystem.FlowFolioGhostButton
 import com.flowfolio.core.designsystem.FlowFolioMenu
 import com.flowfolio.core.designsystem.FlowFolioPrimaryButton
@@ -90,23 +92,25 @@ internal fun ReaderNarratorPanel(
             )
             FlowFolioToggle(continuous, onContinuous)
         }
-        Text(
-            stringResource(R.string.reader_narrator_voice),
-            style = FlowFolioType.rowLabel.merge(FlowFolio.item),
-            modifier = Modifier.padding(top = 16.dp)
-        )
+        // "More voices" sits on the heading's line, so the voice below has the panel's width to itself.
         Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp),
+            Modifier.fillMaxWidth().padding(top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // The voice takes what "More voices" leaves, so a long one is cut rather than pushing it off the panel.
-            VoicePicker(voices, currentVoice, onVoice, Modifier.weight(1f, fill = false))
-            FlowFolioGhostButton(
+            Text(
+                stringResource(R.string.reader_narrator_voice),
+                style = FlowFolioType.rowLabel.merge(FlowFolio.item),
+                modifier = Modifier.weight(1f)
+            )
+            FlowFolioButton(
                 text = stringResource(R.string.reader_narrator_speech_settings),
-                onClick = onSpeechSettings
+                onClick = onSpeechSettings,
+                style = ButtonStyle.GHOST,
+                small = true
             )
         }
+        VoicePicker(voices, currentVoice, onVoice, Modifier.padding(top = 8.dp))
         // The chosen voice's own name, as its row in the menu shows it.
         voices.firstOrNull { it.name == currentVoice }?.let { VoiceName(it.name, Modifier.padding(top = 4.dp)) }
     }

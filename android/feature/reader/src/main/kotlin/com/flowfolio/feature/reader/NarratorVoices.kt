@@ -93,9 +93,15 @@ internal object NarratorVoices {
         return if (cut < 0) "" else prefix.substring(0, cut + 1)
     }
 
-    /** "captain_silas_blackwater" as "Captain Silas Blackwater". */
+    /** "captain_silas_blackwater" as "Captain Silas Blackwater", "grub_the_ogre" as "Grub the Ogre". */
     private fun readable(part: String): String = part.split('-', '_').filter { it.isNotEmpty() }
-        .joinToString(" ") { word -> word.replaceFirstChar { it.titlecase(Locale.getDefault()) } }
+        .mapIndexed { i, word ->
+            if (i > 0 && word in JOINING) word else word.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        }
+        .joinToString(" ")
+
+    /** Words a name keeps in lower case after its first word. */
+    private val JOINING = setOf("a", "an", "and", "of", "the")
 
     /** "English (Australia)", in the phone's own language. */
     private fun languageName(locale: Locale): String =

@@ -35,6 +35,13 @@ class NarratorVoicesTest {
     }
 
     @Test
+    fun `joining words stay in lower case inside a name`() {
+        val labels = NarratorVoices.labels(listOf("pocket-en-grub_the_ogre", "pocket-en-the_narrator"))
+        assertEquals("Grub the Ogre", labels.getValue("pocket-en-grub_the_ogre").text)
+        assertEquals("The Narrator", labels.getValue("pocket-en-the_narrator").text)
+    }
+
+    @Test
     fun `a shared start is cut only at a separator`() {
         val labels = NarratorVoices.labels(listOf("pocket-en-james", "pocket-en-jane"))
         assertEquals("James", labels.getValue("pocket-en-james").text)
