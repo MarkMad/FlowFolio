@@ -18,7 +18,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   rather than "2×": the buttons now share the room evenly when they don't all fit.
 - **The narrator reads on through a page turn.** A sentence a page break cut in two was read as two, with the
   voice stopping at the bottom of the page and starting again at the top of the next, in the middle of the
-  sentence. It is now read as one sentence, and the page turns after it.
+  sentence. It is now read as one sentence, whatever the next page starts with, and the page turns, with the
+  highlight, as the voice reaches the next page's first word.
 - **No paper sounds while the narrator reads.** The page flip and the riffle stay quiet in Narrator Mode, so the
   voice is the only sound.
 
@@ -28,12 +29,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   the last. Where the options fit, nothing moves (the component screenshots are unchanged).
 
 ### Narrator
-- `SpeechText.stitchCrossPage` also finishes a sentence the page break cuts (`carrySentence`): where a page ends
-  without a sentence's end and the next goes on in lower case (not a list marker), the next page's words up to that
-  sentence's end, at most 400 characters within its first paragraph, join the page's last sentence and are left
-  out at the top of the next. Engines that synthesize nothing ahead (ListenEasy) leave up to 0.8 s before each
-  utterance's first sound, which was heard in the middle of the sentence. `startingOn` keeps only the hyphenated
-  word, so narration started on a page still reads it from its top.
+- `SpeechText.pageSpeech` reads a page break as a line break: where a page's last paragraph has not ended its
+  sentence, that sentence is finished from the next page's first paragraph as one utterance, unless the next page
+  opens with a chapter title or a list item, or the sentence runs on past it. `PageSpeech.overleaf` marks where the
+  next page's words begin in it, found with a marker character put in before the sentence is split. Read on, the
+  next page leaves that sentence out (`continuing`); started on, it reads it from its top. It replaces
+  `stitchCrossPage`'s guess (the next page going on in lower case), which missed a sentence cut before a name.
+  Engines that synthesize nothing ahead (ListenEasy) left up to 0.8 s before each utterance's first sound, heard in
+  the middle of the sentence.
+- `ReaderViewModel.markSpoken` turns the page when a word reaches `Overleaf.reached`, and finds the rest of the
+  sentence on the next page through `carriedIn`, ahead of that page's own sentences in its `SpokenPlaces`.
+  `onNarratorPageAdvance` turns to a page once (`narratedPage`), so the next sentence's start does not turn again.
 - `ReaderSounds` stays quiet while `narrating`, and the narrator's page turns no longer ask for a flip
   (`PageStack.follow`, `ScrollReader`, `FollowJumps`).
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,

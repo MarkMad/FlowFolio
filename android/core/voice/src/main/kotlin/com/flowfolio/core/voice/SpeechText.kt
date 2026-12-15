@@ -3,6 +3,24 @@ package com.flowfolio.core.voice
 /** One speakable clause or sentence with the pause (in milliseconds) that should follow it. */
 data class SpeechSegment(val text: String, val pauseMs: Int)
 
+/**
+ * A page's speech: its [segments], and, where its last sentence runs onto the next page, the place in them where the
+ * next page's words begin ([overleaf]).
+ */
+data class PageSpeech(val segments: List<SpeechSegment>, val overleaf: Overleaf? = null) {
+    /** What of [segments] is said from the next page, for finding it there: the rest of the cut sentence. */
+    fun overleafTexts(): List<String> {
+        val at = overleaf ?: return emptyList()
+        return listOf(segments[at.segment].text.substring(at.char)) + segments.drop(at.segment + 1).map { it.text }
+    }
+}
+
+/** Where a page's last sentence goes on to the next page: segment [segment] of its speech, from character [char]. */
+data class Overleaf(val segment: Int, val char: Int) {
+    /** Whether the voice, at character [start] of segment [index], has reached the next page's words. */
+    fun reached(index: Int, start: Int): Boolean = index > segment || (index == segment && start >= char)
+}
+
 internal enum class BlockKind {
     TITLE,
     SUBTITLE,
@@ -44,26 +62,28 @@ object SpeechText {
      * - [SENTENCE_PAUSE_MS] between sentences within a paragraph
      * - [MID_SENTENCE_PAGE_PAUSE_MS] (`0 ms`) at the end of the page when the page ends mid-sentence.
      */
-    fun segments(rawText: String): List<SpeechSegment> {
-        val blocks = extractBlocks(rawText)
-        if (blocks.isEmpty()) return emptyList()
-        val out = ArrayList<SpeechSegment>(blocks.size * 2)
-        for ((blockIndex, block) in blocks.withIndex()) {
-            val isLastBlock = blockIndex == blocks.lastIndex
-            appendBlockSegments(block, isLastBlock, out)
-        }
-        return out
-    }
+    fun segments(rawText: String): List<SpeechSegment> =
+        speechOf(extractBlocks(rawText), cameIn = false, goesOn = null).segments
 
     /**
-     * Joins [currentPageRaw] to [nextPageRaw] where the page break cuts into the text, for reading on from one page to
-     * the next: a word hyphenated across the break is said whole on the current page ([stitchWord]), and a sentence
-     * the break cuts is finished there ([carrySentence]), so the voice never stops mid-sentence at a page turn. What
-     * moved is left out at the top of the next page.
+     * [pageRaw]'s speech for reading on from page to page, where a page break is no more than a line break: a
+     * sentence the break cuts is said whole, as one utterance, by the page it starts on ([PageSpeech.overleaf] marks
+     * where the next page's words begin in it), and the page it ends on starts after it. [continuing] when narration
+     * reads on from [previousPageRaw], which then said the start of this page; otherwise it starts here, and a word
+     * hyphenated across the break above is said whole ([startingOn]). A word hyphenated across the break below is
+     * said whole on this page.
      */
-    fun stitchCrossPage(currentPageRaw: String, nextPageRaw: String?): Pair<String, String?> {
-        val (current, next) = stitchWord(currentPageRaw, nextPageRaw)
-        return carrySentence(current, next)
+    fun pageSpeech(pageRaw: String, previousPageRaw: String?, nextPageRaw: String?, continuing: Boolean): PageSpeech {
+        val own = if (continuing) {
+            stitchWord(previousPageRaw.orEmpty(), pageRaw).second ?: pageRaw
+        } else {
+            startingOn(pageRaw, previousPageRaw)
+        }
+        val (text, next) = stitchWord(own, nextPageRaw)
+        val cameIn = continuing && previousPageRaw != null &&
+            crossing(stitchWord(previousPageRaw, pageRaw).first, own) != null
+        val goesOn = next?.let { crossing(text, it) }
+        return speechOf(extractBlocks(text, open = cameIn), cameIn, goesOn)
     }
 
     /**
@@ -101,48 +121,54 @@ object SpeechText {
         return "$word $page"
     }
 
-    /**
-     * [pageRaw] as it is read when narration *continues* onto it from the previous page, which already said the
-     * word hyphenated across the break and finished the sentence it cut: those are left out at the top, not said a
-     * second time.
-     */
-    fun continuingOnto(pageRaw: String, previousPageRaw: String?): String =
-        stitchCrossPage(previousPageRaw.orEmpty(), pageRaw).second ?: pageRaw
+    /** The sentence a page break cuts, as the next page finishes it: [sentence] is that page's part of it. */
+    private class Carry(val sentence: String, val endsParagraph: Boolean)
 
     /**
-     * Finishes on [current] a sentence the page break cuts: when [current] ends without a sentence's end and [next]
-     * goes on in lower case, [next]'s words up to the end of that sentence join [current]'s last line. A sentence
-     * still unfinished after [MAX_CARRY_CHARS], or past the end of [next]'s first paragraph, is left as it was.
+     * Where the page break between [before] and [after] cuts a sentence: [before] ends in a paragraph that has not
+     * ended its sentence, and [after] goes on with it (a chapter title there starts something new). The sentence
+     * must end on [after]: one running on past it is left cut at the breaks.
      */
     @Suppress("ReturnCount")
-    private fun carrySentence(current: String, next: String?): Pair<String, String?> {
-        if (next.isNullOrBlank()) return current to next
-        // Running heads and folios at the page's edges are not where its text ends or starts.
-        val curLines = stripEdgeFolios(cleanQuotesAndDashes(current).lines().map { it.trim() }).toMutableList()
-        val nextLines = stripEdgeFolios(cleanQuotesAndDashes(next).lines().map { it.trim() })
-        val lastIdx = curLines.indexOfLast { it.isNotEmpty() }
-        val firstIdx = nextLines.indexOfFirst { it.isNotEmpty() }
-        if (lastIdx < 0 || firstIdx < 0 || TERMINAL_PUNCT.containsMatchIn(curLines[lastIdx])) return current to next
-        val opening = nextLines[firstIdx]
-        // "b." or "iv)" starts a list item, not the rest of a sentence.
-        if (!LEADING_CONTINUATION_WORD.containsMatchIn(opening) || LIST_MARKER.containsMatchIn(opening)) {
-            return current to next
+    private fun crossing(before: String, after: String): Carry? {
+        val end = extractBlocks(before).lastOrNull() ?: return null
+        if (end.kind != BlockKind.PARAGRAPH || TERMINAL_SENTENCE_PUNCT.containsMatchIn(end.text)) return null
+        val opening = speechLines(after).firstOrNull { it.isNotEmpty() } ?: return null
+        // A chapter title or a list item ("b.", "iv)") starts something new.
+        if (isTitleLine(opening, isFirstBlock = false, nextLine = null) || LIST_MARKER.containsMatchIn(opening)) {
+            return null
         }
-        val paragraph = nextLines.drop(firstIdx).takeWhile { it.isNotEmpty() }
-        var carried = ""
-        for ((k, line) in paragraph.withIndex()) {
-            val end = SENTENCE_END.find(line)
-            val piece = if (end != null) line.substring(0, end.range.last + 1) else line
-            carried = if (carried.isEmpty()) piece else "$carried $piece"
-            if (carried.length > MAX_CARRY_CHARS) return current to next
-            if (end != null) {
-                curLines[lastIdx] = curLines[lastIdx] + " " + carried
-                val rest = listOf(line.substring(end.range.last + 1).trim()) + nextLines.drop(firstIdx + k + 1)
-                return curLines.joinToString("\n") to rest.joinToString("\n").trimStart('\n')
-            }
-        }
-        return current to next
+        val blocks = extractBlocks(after, open = true)
+        val first = blocks.firstOrNull() ?: return null
+        val sentences = splitSentences(expandAbbreviations(first.text))
+        val ends = sentences.size > 1 || blocks.size > 1 || TERMINAL_SENTENCE_PUNCT.containsMatchIn(first.text)
+        if (!ends || sentences.isEmpty()) return null
+        return Carry(sentences.first(), endsParagraph = sentences.size == 1)
     }
+
+    /**
+     * The speech of [blocks]: without the sentence the page before finished when [cameIn], and with its last sentence
+     * finished from the next page when [goesOn] is given.
+     */
+    private fun speechOf(blocks: List<StructuredBlock>, cameIn: Boolean, goesOn: Carry?): PageSpeech {
+        val out = ArrayList<SpeechSegment>(blocks.size * 2)
+        val carriedHere = goesOn != null && blocks.lastOrNull()?.kind == BlockKind.PARAGRAPH
+        for ((blockIndex, block) in blocks.withIndex()) {
+            val isLastBlock = blockIndex == blocks.lastIndex
+            val carry = goesOn.takeIf { carriedHere && isLastBlock }
+            appendBlockSegments(block, isLastBlock, out, skipFirst = cameIn && blockIndex == 0, carry = carry)
+        }
+        // A page whose last line was taken for a heading still says the rest of the sentence after it.
+        if (goesOn != null && !carriedHere) appendSentenceSegments(OVERLEAF + goesOn.sentence, goesOn.pause, out)
+        val at = out.indexOfFirst { OVERLEAF in it.text }
+        if (at < 0) return PageSpeech(out)
+        val segment = out[at]
+        val char = segment.text.indexOf(OVERLEAF)
+        out[at] = segment.copy(text = segment.text.removeRange(char, char + 1))
+        return PageSpeech(out, Overleaf(at, char))
+    }
+
+    private val Carry.pause get() = if (endsParagraph) PARAGRAPH_PAUSE_MS else SENTENCE_PAUSE_MS
 
     private fun cleanQuotesAndDashes(text: String): String = text
         .replace("\r\n", "\n")
@@ -168,9 +194,16 @@ object SpeechText {
         .replace('\u2012', '-')
         .replace(SPACED_HYPHEN_WORD, "$1$2")
 
-    internal fun extractBlocks(rawText: String): List<StructuredBlock> {
+    /** [rawText]'s lines as speech reads them: dashes and hyphenation resolved, running heads and folios blanked. */
+    private fun speechLines(rawText: String): List<String> {
         val joined = joinHyphenatedWords(cleanQuotesAndDashes(rawText))
-        val rawLines = stripEdgeFolios(joined.split('\n').map { it.replace(INLINE_SPACES, " ").trim() })
+        return stripEdgeFolios(joined.split('\n').map { it.replace(INLINE_SPACES, " ").trim() })
+    }
+
+    /** [rawText]'s titles, subtitles and paragraphs; [open] when its first line goes on with a paragraph before it. */
+    internal fun extractBlocks(rawText: String, open: Boolean = false): List<StructuredBlock> {
+        val rawLines = speechLines(rawText)
+        var continuing = open
         val maxLineLen = rawLines.maxOfOrNull { it.length } ?: 0
         val blocks = ArrayList<StructuredBlock>()
         val paragraph = StringBuilder()
@@ -181,6 +214,7 @@ object SpeechText {
                 val ends = TERMINAL_PUNCT.containsMatchIn(pText)
                 blocks += StructuredBlock(pText, BlockKind.PARAGRAPH, endsSentence = ends)
                 paragraph.setLength(0)
+                continuing = false
             }
         }
 
@@ -191,7 +225,7 @@ object SpeechText {
                 continue
             }
             val nextNonEmpty = rawLines.subList(i + 1, rawLines.size).firstOrNull { it.isNotEmpty() }
-            val heading = if (paragraph.isEmpty()) {
+            val heading = if (paragraph.isEmpty() && !continuing) {
                 headingKind(line, blocks.isEmpty(), blocks.lastOrNull()?.kind, nextNonEmpty)
             } else {
                 null
@@ -288,24 +322,48 @@ object SpeechText {
         return lastWord in TRAILING_FUNCTION_WORDS
     }
 
-    private fun appendBlockSegments(block: StructuredBlock, isLastBlock: Boolean, out: MutableList<SpeechSegment>) {
-        if (block.kind == BlockKind.TITLE || block.kind == BlockKind.SUBTITLE) {
-            val cleaned = cleanForSpeech(block.text)
-            if (cleaned.any { it.isLetterOrDigit() }) {
-                val pause = if (block.kind == BlockKind.TITLE) TITLE_PAUSE_MS else SUBTITLE_PAUSE_MS
-                out += SpeechSegment(cleaned, pause)
-            }
+    private fun appendBlockSegments(
+        block: StructuredBlock,
+        isLastBlock: Boolean,
+        out: MutableList<SpeechSegment>,
+        skipFirst: Boolean = false,
+        carry: Carry? = null
+    ) {
+        if (block.kind != BlockKind.PARAGRAPH) {
+            appendHeading(block, out)
             return
         }
         val rawSentences = splitSentences(expandAbbreviations(block.text))
-        for ((sIdx, sentence) in rawSentences.withIndex()) {
+        // The page before already said the sentence it carried over the break.
+        val from = if (skipFirst) 1 else 0
+        for (sIdx in from until rawSentences.size) {
+            val sentence = rawSentences[sIdx]
             val isLastSentenceInBlock = sIdx == rawSentences.lastIndex
-            val sentenceEndPause = when {
-                isLastBlock && isLastSentenceInBlock && !block.endsSentence -> MID_SENTENCE_PAGE_PAUSE_MS
-                isLastSentenceInBlock -> PARAGRAPH_PAUSE_MS
-                else -> SENTENCE_PAUSE_MS
+            when {
+                isLastSentenceInBlock && carry != null ->
+                    appendSentenceSegments("$sentence $OVERLEAF${carry.sentence}", carry.pause, out)
+
+                isLastSentenceInBlock -> {
+                    val pause = if (isLastBlock &&
+                        !block.endsSentence
+                    ) {
+                        MID_SENTENCE_PAGE_PAUSE_MS
+                    } else {
+                        PARAGRAPH_PAUSE_MS
+                    }
+                    appendSentenceSegments(sentence, pause, out)
+                }
+
+                else -> appendSentenceSegments(sentence, SENTENCE_PAUSE_MS, out)
             }
-            appendSentenceSegments(sentence, sentenceEndPause, out)
+        }
+    }
+
+    private fun appendHeading(block: StructuredBlock, out: MutableList<SpeechSegment>) {
+        val cleaned = cleanForSpeech(block.text)
+        if (cleaned.any { it.isLetterOrDigit() }) {
+            val pause = if (block.kind == BlockKind.TITLE) TITLE_PAUSE_MS else SUBTITLE_PAUSE_MS
+            out += SpeechSegment(cleaned, pause)
         }
     }
 
@@ -394,8 +452,8 @@ object SpeechText {
     /** Far under the engines' input limit (4,000 characters): only a run-on sentence is ever cut. */
     private const val MAX_SEGMENT_CHARS = 1_000
 
-    /** The most of the next page a cut sentence may take with it: a few lines, never a page. */
-    private const val MAX_CARRY_CHARS = 400
+    /** Marks where the next page's words begin while a cut sentence is put together; never in a book's text. */
+    private const val OVERLEAF = '\uFDD0'
     private const val TARGET_PHRASE_CHARS = 95
     private const val MIN_PHRASE_CHARS = 60
     private const val MIN_HEADING_CHARS = 2
@@ -436,10 +494,9 @@ object SpeechText {
     private val TERMINAL_PUNCT = Regex("[.!?:][\"'”’)]?$")
     private val TERMINAL_SENTENCE_PUNCT = Regex("[.!?][\"'”’)]?$")
     private val CONTINUATION_END = Regex("[,;:\\-]$")
+    private val LIST_MARKER = Regex("^(?:\\p{L}|[ivx]{1,4})[.)](?:\\s|$)")
     private val INLINE_SPACES = Regex("[ \\t]+")
     private val WHITESPACE = Regex("\\s+")
-    private val LIST_MARKER = Regex("^(?:\\p{L}|[ivx]{1,4})[.)](?:\\s|$)")
-    private val SENTENCE_END = Regex("[.!?][\"'”’)]*(?=\\s|$)")
     private val SENTENCE_SPLIT = Regex("(?<=[.!?])(?<!(?:^|\\s)\\p{Lu}\\.)\\s+")
 
     private val ABBREVIATIONS: List<Pair<Regex, String>> = listOf(

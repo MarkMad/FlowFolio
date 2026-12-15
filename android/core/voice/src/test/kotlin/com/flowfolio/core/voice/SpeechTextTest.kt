@@ -73,67 +73,96 @@ class SpeechTextTest {
         assertEquals(SpeechText.MID_SENTENCE_PAGE_PAUSE_MS, segments[5].pauseMs)
     }
 
+    private fun texts(speech: PageSpeech) = speech.segments.map { it.text }
+
     @Test
     fun `stitches hyphenated word across page boundary`() {
-        val (cur, next) = SpeechText.stitchCrossPage(
-            "152 HEADER\nThey bypassed the pass-\n152",
-            "HEADER 153\nword protections easily."
-        )
-        // The word is said whole, and the sentence it is in is finished before the page turns.
-        assertEquals("They bypassed the password protections easily.", cur.trim())
-        assertEquals("", next?.trim())
+        val first = "152 HEADER\nThey bypassed the pass-\n152"
+        val second = "HEADER 153\nword protections easily."
+        // The word is said whole, and the sentence it is in is said as one, on the page it starts on.
+        val speech = SpeechText.pageSpeech(first, null, second, continuing = false)
+        assertEquals(listOf("They bypassed the password protections easily."), texts(speech))
+        assertEquals(emptyList<String>(), texts(SpeechText.pageSpeech(second, first, null, continuing = true)))
     }
 
     @Test
-    fun aSentenceCutByThePageBreakIsFinishedBeforeThePageTurns() {
-        val (cur, next) = SpeechText.stitchCrossPage(
-            "Voyager 2 used the gravity of Saturn, providing the",
-            "first pictures ever\ntaken of these planets. The rover came later.\nIt is still there."
+    fun aSentenceCutByThePageBreakIsOneUtteranceThatKnowsWhereTheNextPageBegins() {
+        val first = "The book begins here.\nVoyager 2 used the gravity of Saturn, providing the"
+        val second = "first pictures ever\ntaken of these planets. The rover came later.\nIt is still there."
+        val speech = SpeechText.pageSpeech(first, null, second, continuing = false)
+        val sentence = "Voyager 2 used the gravity of Saturn, providing the first pictures ever taken of these planets."
+        assertEquals(listOf("The book begins here.", sentence), texts(speech))
+        assertEquals(Overleaf(1, sentence.indexOf("first")), speech.overleaf)
+        assertEquals(listOf("first pictures ever taken of these planets."), speech.overleafTexts())
+        // Reading on, the next page starts after the sentence; starting there, it is said from the top.
+        assertEquals(
+            listOf("The rover came later.", "It is still there."),
+            texts(SpeechText.pageSpeech(second, first, null, continuing = true))
         )
         assertEquals(
-            "Voyager 2 used the gravity of Saturn, providing the first pictures ever taken of these planets.",
-            cur.trim()
+            "first pictures ever taken of these planets.",
+            texts(SpeechText.pageSpeech(second, first, null, continuing = false)).first()
         )
-        assertEquals("The rover came later.\nIt is still there.", next)
-        // One utterance for the whole sentence, so the voice does not stop in the middle of it.
-        assertEquals(1, SpeechText.segments(cur).size)
+    }
+
+    @Test
+    fun aNameAtTheTopOfThePageStillFinishesTheSentence() {
+        // Seen on a phone: the break fell inside a name, and the voice stopped there.
+        val first = "Seeing Wu Chen, a thought suddenly surfaced in Zhang"
+        val second = "Xuan's mind. He nodded.\n\nThe hall was quiet."
+        val speech = SpeechText.pageSpeech(first, null, second, continuing = false)
+        assertEquals(listOf("Seeing Wu Chen, a thought suddenly surfaced in Zhang Xuan's mind."), texts(speech))
+        assertEquals(Overleaf(0, first.length + 1), speech.overleaf)
+        assertEquals(SpeechText.SENTENCE_PAUSE_MS, speech.segments[0].pauseMs)
+        assertEquals(
+            listOf("He nodded.", "The hall was quiet."),
+            texts(SpeechText.pageSpeech(second, first, null, continuing = true))
+        )
+        assertEquals(true, speech.overleaf!!.reached(0, first.length + 1))
+        assertEquals(false, speech.overleaf!!.reached(0, first.length - 5))
     }
 
     @Test
     fun runningHeadsAndFoliosAreNotTakenForThePagesEdges() {
-        val (cur, next) = SpeechText.stitchCrossPage(
-            "The method goes on for a while and\n152",
-            "Running Head 153\nends here. Then more."
+        val first = "The method goes on for a while and\n152"
+        val second = "Running Head 153\nends here. Then more."
+        assertEquals(
+            listOf("The method goes on for a while and ends here."),
+            texts(SpeechText.pageSpeech(first, null, second, continuing = false))
         )
-        assertEquals("The method goes on for a while and ends here.", SpeechText.normalize(cur).trim())
-        assertEquals("Then more.", next?.trim())
+        assertEquals(listOf("Then more."), texts(SpeechText.pageSpeech(second, first, null, continuing = true)))
     }
 
     @Test
     fun aPageIsLeftAsItIsWhereTheBreakCutsNoSentence() {
+        fun check(first: String, second: String) {
+            val speech = SpeechText.pageSpeech(first, null, second, continuing = false)
+            assertEquals(SpeechText.segments(first), speech.segments)
+            assertEquals(null, speech.overleaf)
+            assertEquals(
+                SpeechText.segments(second),
+                SpeechText.pageSpeech(second, first, null, continuing = true).segments
+            )
+        }
         // The page ends a sentence.
-        assertEquals(
-            "It ended." to "and then?",
-            SpeechText.stitchCrossPage("It ended.", "and then?")
-        )
-        // The next page starts afresh (a capital: a heading, a name, a new sentence).
-        assertEquals(
-            "It goes on" to "Chapter Two\nText.",
-            SpeechText.stitchCrossPage("It goes on", "Chapter Two\nText.")
-        )
-        // The sentence runs past the next page's first paragraph, or on for too long.
-        assertEquals(
-            "It goes on" to "and on\n\nNew paragraph.",
-            SpeechText.stitchCrossPage("It goes on", "and on\n\nNew paragraph.")
-        )
+        check("It ended.", "and then?")
+        // A chapter title starts the next page.
+        check("It goes on", "CHAPTER TWO\nText.")
+        // The sentence runs on past the next page.
+        check("It goes on", "and on and on")
         // The next page starts with a list item, lettered or numbered in Roman numerals.
-        assertEquals(
-            "Access for free at openstax.org" to "b. The second answer.",
-            SpeechText.stitchCrossPage("Access for free at openstax.org", "b. The second answer.")
-        )
-        assertEquals("It goes on" to "iv) The fourth.", SpeechText.stitchCrossPage("It goes on", "iv) The fourth."))
-        val long = "and " + "on ".repeat(200) + "until here."
-        assertEquals("It goes on" to long, SpeechText.stitchCrossPage("It goes on", long))
+        check("Access for free at openstax.org", "b. The second answer.")
+        check("It goes on", "iv) The fourth.")
+    }
+
+    @Test
+    fun aLongCutSentenceStillMarksTheNextPagesFirstWord() {
+        val first = "It goes on " + "and on, ".repeat(150)
+        val second = "until here. Done."
+        val speech = SpeechText.pageSpeech(first, null, second, continuing = false)
+        val at = speech.overleaf!!
+        assertEquals("until here.", speech.segments[at.segment].text.substring(at.char))
+        assertEquals(listOf("Done."), texts(SpeechText.pageSpeech(second, first, null, continuing = true)))
     }
 
     @Test
@@ -141,7 +170,7 @@ class SpeechTextTest {
         val first = "The system keeps the infor-"
         val second = "mation it needs.\nNext line here."
         // Reading on from the first page, which already said "information it needs.": no fragment at the top.
-        assertEquals("Next line here.", SpeechText.normalize(SpeechText.continuingOnto(second, first)))
+        assertEquals(listOf("Next line here."), texts(SpeechText.pageSpeech(second, first, null, continuing = true)))
         // Starting on the second page: the word is said whole.
         assertEquals(
             "information it needs. Next line here.",
@@ -149,6 +178,9 @@ class SpeechTextTest {
         )
         // A page that does not continue a word is unchanged either way.
         assertEquals("Fresh start.", SpeechText.startingOn("Fresh start.", "The end."))
-        assertEquals("Fresh start.", SpeechText.continuingOnto("Fresh start.", "The end."))
+        assertEquals(
+            listOf("Fresh start."),
+            texts(SpeechText.pageSpeech("Fresh start.", "The end.", null, continuing = true))
+        )
     }
 }
