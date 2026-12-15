@@ -3,15 +3,15 @@ package com.flowfolio.feature.reader
 import java.util.Locale
 
 /**
- * A voice of the phone's speech engine as the voice picker shows it (ADR-0059): the engine's names
- * ("en-au-x-aub-network") mean nothing to a reader, so it reads "English (Australia)", "Voice 2", "Online".
+ * A voice of the phone's speech engine as the voice picker shows it (ADR-0059), with the engine's own name alongside
+ * the language, its number among that language's voices, and whether it is online.
  */
 internal data class NarratorVoice(
     /** The engine's own name, which is what is saved and set. */
     val name: String,
     /** The language and country: "English (Australia)". */
     val language: String,
-    /** The voice within its language: "Voice 2", the same number for its online and offline forms. */
+    /** The voice's number within its language ("2"), the same for its online and offline forms. */
     val label: String,
     /** True when it needs a connection. */
     val online: Boolean

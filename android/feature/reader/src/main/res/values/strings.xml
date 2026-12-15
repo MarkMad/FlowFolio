@@ -69,6 +69,10 @@
     <string name="reader_narrator_online">Online</string>
     <string name="reader_narrator_offline">On the phone</string>
     <string name="reader_narrator_voice_number">Voice %1$s</string>
+    <!-- A voice in the voice menu: its number, then online or on the phone ("Voice 2 · Online"). -->
+    <string name="reader_narrator_voice_row">%1$s · %2$s</string>
+    <!-- The chosen voice on its button: language, number, online or on the phone. -->
+    <string name="reader_narrator_voice_line">%1$s · %2$s · %3$s</string>
     <string name="reader_narrator_speech_settings">More voices</string>
     <string name="reader_narrator_preview">This is how I sound when I read to you.</string>
     <string name="reader_narrator_no_engine">This phone has no speech engine. Install Google\'s Speech Services from the Play Store, or another engine, then try again.</string>

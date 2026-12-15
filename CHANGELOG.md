@@ -9,6 +9,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **The narrator uses your phone's speech engine.** Narrator Mode now reads with the engine chosen in your phone's
   text-to-speech settings, rather than always picking Google's when it is installed. "More voices" opens those
   settings.
+- **See each voice's name.** In Narrator Mode the voice menu shows the phone's speech engine's own name for each
+  voice under its number, and the name of the voice you chose shows under the voice button. On a small phone the
+  Narrator Mode panel scrolls, so nothing in it is cut off.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,

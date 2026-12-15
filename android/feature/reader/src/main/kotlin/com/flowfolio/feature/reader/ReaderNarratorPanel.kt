@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowfolio.core.designsystem.FlowFolio
@@ -42,7 +45,13 @@ internal fun ReaderNarratorPanel(
     onShown: () -> Unit = {}
 ) {
     androidx.compose.runtime.LaunchedEffect(Unit) { onShown() }
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+    // Scrolls when the panel's height cap is shorter than its content, as on a small phone.
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)
+    ) {
         Text(
             stringResource(R.string.reader_narrator),
             style = FlowFolioType.screenTitle.copy(fontSize = 22.sp).merge(FlowFolio.title)
@@ -96,16 +105,42 @@ internal fun ReaderNarratorPanel(
                 onClick = onSpeechSettings
             )
         }
+        // The chosen voice's own name, as its row in the menu shows it.
+        voices.firstOrNull { it.name == currentVoice }?.let { VoiceName(it.name, Modifier.padding(top = 4.dp)) }
     }
 }
 
-/** "English (Australia) · Voice 2 · Online". */
+/** "Voice 2 · Online": a voice in the menu, under its language's heading. */
 @Composable
-private fun voiceLine(v: NarratorVoice): String = listOf(
+private fun voiceRow(v: NarratorVoice): String = stringResource(
+    R.string.reader_narrator_voice_row,
+    stringResource(R.string.reader_narrator_voice_number, v.label),
+    stringResource(if (v.online) R.string.reader_narrator_online else R.string.reader_narrator_offline)
+)
+
+/** "English (Australia) · Voice 2 · Online": the chosen voice on its button, the menu's heading and row together. */
+@Composable
+private fun voiceLine(v: NarratorVoice): String = stringResource(
+    R.string.reader_narrator_voice_line,
     v.language,
     stringResource(R.string.reader_narrator_voice_number, v.label),
     stringResource(if (v.online) R.string.reader_narrator_online else R.string.reader_narrator_offline)
-).joinToString(" · ")
+)
+
+/**
+ * The engine's own name for a voice ("en-us-x-sfg-network"), on a line of its own: it is left to right whatever the
+ * phone's language, so it is never mixed into a line of words, and a long one is cut rather than wrapped.
+ */
+@Composable
+private fun VoiceName(name: String, modifier: Modifier = Modifier) {
+    Text(
+        name,
+        style = FlowFolioType.rowDetail.merge(FlowFolio.hint),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+    )
+}
 
 /** The voice and a menu of the engine's voices, a language heading over each language's voices. */
 @Composable
@@ -127,13 +162,13 @@ private fun VoicePicker(voices: List<NarratorVoice>, current: String?, onVoice: 
             }
             DropdownMenuItem(
                 text = {
-                    Text(
-                        stringResource(R.string.reader_narrator_voice_number, v.label) + " · " +
-                            stringResource(
-                                if (v.online) R.string.reader_narrator_online else R.string.reader_narrator_offline
-                            ),
-                        color = if (v.name == current) FlowFolio.palette.accent else FlowFolio.palette.text
-                    )
+                    Column {
+                        Text(
+                            voiceRow(v),
+                            color = if (v.name == current) FlowFolio.palette.accent else FlowFolio.palette.text
+                        )
+                        VoiceName(v.name)
+                    }
                 },
                 onClick = {
                     open = false
