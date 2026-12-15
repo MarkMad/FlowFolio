@@ -1,6 +1,7 @@
 package com.flowfolio.feature.reader
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +100,8 @@ internal fun ReaderNarratorPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            VoicePicker(voices, currentVoice, onVoice)
+            // The voice takes what "More voices" leaves, so a long one is cut rather than pushing it off the panel.
+            VoicePicker(voices, currentVoice, onVoice, Modifier.weight(1f, fill = false))
             FlowFolioGhostButton(
                 text = stringResource(R.string.reader_narrator_speech_settings),
                 onClick = onSpeechSettings
@@ -110,11 +112,16 @@ internal fun ReaderNarratorPanel(
     }
 }
 
+/** "Voice 2" for a voice the engine names by a code, else its own name ("Captain Silas Blackwater"). */
+@Composable
+private fun voiceLabel(v: NarratorVoice): String =
+    if (v.numbered) stringResource(R.string.reader_narrator_voice_number, v.label) else v.label
+
 /** "Voice 2 · Online": a voice in the menu, under its language's heading. */
 @Composable
 private fun voiceRow(v: NarratorVoice): String = stringResource(
     R.string.reader_narrator_voice_row,
-    stringResource(R.string.reader_narrator_voice_number, v.label),
+    voiceLabel(v),
     stringResource(if (v.online) R.string.reader_narrator_online else R.string.reader_narrator_offline)
 )
 
@@ -123,7 +130,7 @@ private fun voiceRow(v: NarratorVoice): String = stringResource(
 private fun voiceLine(v: NarratorVoice): String = stringResource(
     R.string.reader_narrator_voice_line,
     v.language,
-    stringResource(R.string.reader_narrator_voice_number, v.label),
+    voiceLabel(v),
     stringResource(if (v.online) R.string.reader_narrator_online else R.string.reader_narrator_offline)
 )
 
@@ -144,7 +151,12 @@ private fun VoiceName(name: String, modifier: Modifier = Modifier) {
 
 /** The voice and a menu of the engine's voices, a language heading over each language's voices. */
 @Composable
-private fun VoicePicker(voices: List<NarratorVoice>, current: String?, onVoice: (String) -> Unit) {
+private fun VoicePicker(
+    voices: List<NarratorVoice>,
+    current: String?,
+    onVoice: (String) -> Unit,
+    modifier: Modifier = Modifier
+) = Box(modifier) {
     var open by remember { mutableStateOf(false) }
     val selected = voices.firstOrNull { it.name == current }
     val label = selected?.let { voiceLine(it) } ?: stringResource(R.string.reader_narrator_voice_default)
