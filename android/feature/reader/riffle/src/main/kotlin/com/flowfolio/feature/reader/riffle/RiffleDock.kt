@@ -132,7 +132,7 @@ private fun RiffleHeader(state: RiffleScrubberState, events: RiffleEvents?) {
     val unit = state.previewUnit
     val book = state.book
     Row(
-        Modifier.fillMaxWidth().height(26.dp).padding(horizontal = 6.dp),
+        Modifier.fillMaxWidth().height(HEADER_HEIGHT_DP.dp).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // ADR-0052 (`.rhead`): the chapter in the accent, then one label for the pages, the length and the progress,
@@ -272,6 +272,10 @@ private class DrawTiming {
 }
 
 private const val STRIP_HEIGHT = 124
+
+/** The header above the strip, then the countdown line (2 dp) and the gap under it (4 dp): the loupe clears both. */
+internal const val HEADER_HEIGHT_DP = 26
+internal const val COUNTDOWN_BLOCK_DP = 6
 private const val PERCENT = 100
 
 /**

@@ -132,7 +132,8 @@ private fun GraphicsLayerScope.followRibbon(state: RiffleScrubberState, stripLef
     val edge = 12 * density
     val maxX = ((state.geometry?.width ?: 0f) + stripLeft * 2 - size.width - edge).coerceAtLeast(edge)
     translationX = (stripLeft + state.loupeX - size.width / 2f).coerceIn(edge, maxX)
-    translationY = -size.height - edge
+    // Above the header (the chapter and the page number) and the countdown line, not over them.
+    translationY = -size.height - (HEADER_HEIGHT_DP + COUNTDOWN_BLOCK_DP + LOUPE_GAP_DP) * density
 }
 
 /** A sheet turning over the loupe's spine, from [MiniFlip.from]'s spread to [MiniFlip.to]'s. */
@@ -308,5 +309,8 @@ private fun Tail(state: RiffleScrubberState, stripLeft: Float, card: IntSize, mo
             .background(color)
     )
 }
+
+/** Space between the loupe and the header under it. */
+private const val LOUPE_GAP_DP = 6
 
 private val FLIP_EASING = CubicBezierEasing(0.3f, 0.1f, 0.3f, 1f)
