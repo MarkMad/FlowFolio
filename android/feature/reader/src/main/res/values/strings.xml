@@ -59,6 +59,7 @@
     <string name="reader_search">Search in this book</string>
     <string name="reader_search_hint">Search in this book</string>
     <string name="reader_search_empty">No matches</string>
+    <string name="reader_search_running">Searching… %1$d%%</string>
     <string name="reader_narrator">Narrator Mode</string>
     <string name="reader_narrator_play">Read aloud</string>
     <string name="reader_narrator_pause">Pause</string>

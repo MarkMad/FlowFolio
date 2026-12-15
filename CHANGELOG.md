@@ -15,6 +15,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   settle as you read.
 - **Find a chapter by number.** In a book with a long contents, Contents has a "Chapter number" field: the list
   scrolls to the chapter as you type, and Go opens it.
+- **Search says when it is still looking.** In a long book, search shows "Searching… 40%" and the matches found so
+  far, rather than "No matches" before it has read the book. Closing the search stops it, so it no longer keeps the
+  phone busy in the background; opening search again carries on.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
@@ -40,6 +43,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - Contents of 30 entries or more get a chapter-number field (`ChapterFind` in `NavigationPanels.kt`); the entry is
   found by `PageLookup.chapterNumbered`: the title whose first number is the one typed, else any title with it as a
   number of its own.
+- In-book search runs in `SearchRun`: matches are published as they are found and `searchProgress` (0–1, null when
+  idle) says a search is still reading, throttled by `SearchProgress` to new matches and each hundredth. The panel
+  pauses the search on closing and resumes it on opening (`SearchUi`); a stopped search cannot publish, since every
+  change is made back in the view model's scope. The PDF search now also stops when typed over.
 
 ### Tools
 - `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,

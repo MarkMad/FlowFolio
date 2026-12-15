@@ -90,6 +90,7 @@ internal fun BoxScope.ReaderPanels(
     searchMatchCase: Boolean = false,
     onSearchMatchCase: (Boolean) -> Unit = {},
     onSearchJump: (SearchHit) -> Unit = {},
+    search: SearchUi = SearchUi(),
     narrator: NarratorUi = NarratorUi(),
     onNarratorToggle: () -> Unit = {},
     onNarratorRate: (Float) -> Unit = {},
@@ -131,7 +132,10 @@ internal fun BoxScope.ReaderPanels(
             s.anchorPage,
             searchMatchCase,
             onSearchMatchCase,
-            onDismiss
+            onDismiss,
+            search.progress,
+            search.onOpened,
+            search.onClosed
         )
     }
     DockPanel(panel == Panel.NARRATOR, onDismiss = onDismiss) {
@@ -161,6 +165,9 @@ internal data class NarratorUi(
     val voice: String? = null,
     val error: String? = null
 )
+
+/** The running in-book search, for [ReaderSearchPanel]: how far it has got, and the panel opening and closing. */
+internal data class SearchUi(val progress: Float? = null, val onOpened: () -> Unit = {}, val onClosed: () -> Unit = {})
 
 /** `.rpanel` Contents (ADR-0052): the book's contents, and its ribbons under a second tab. */
 @Composable

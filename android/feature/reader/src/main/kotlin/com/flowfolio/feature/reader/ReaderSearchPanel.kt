@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,7 +63,9 @@ import com.flowfolio.core.designsystem.rememberSearchKeyboard
 /**
  * In-book search (`.rpanel` search, ADR-0052): "Search in this book" and Esc to close; the field with the number of
  * matches inside it; Whole book or This chapter, and Match case; then the matches by chapter, each with its page and
- * a line around it, the match on the accent. Tapping one jumps there and highlights it.
+ * a line around it, the match on the accent. Tapping one jumps there and highlights it. While the search is still
+ * reading the book ([progress] not null) it says so, with the matches found so far, rather than "No matches"; it
+ * stops when the panel closes ([onClosed]) and runs again when it opens ([onOpened]).
  */
 @Suppress("LongMethod", "LongParameterList") // the field, the scope chips and the grouped results
 @Composable
@@ -75,11 +78,18 @@ internal fun ReaderSearchPanel(
     page: Int,
     matchCase: Boolean,
     onMatchCase: (Boolean) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    progress: Float? = null,
+    onOpened: () -> Unit = {},
+    onClosed: () -> Unit = {}
 ) {
     val p = FlowFolio.palette
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    DisposableEffect(Unit) {
+        onOpened()
+        onDispose(onClosed)
+    }
     var chapterOnly by rememberSaveable { mutableStateOf(false) }
     val here = PageLookup.chapterTitleAt(navigation.outline, page)
     val shown = if (chapterOnly) {
@@ -90,6 +100,8 @@ internal fun ReaderSearchPanel(
         hits
     }
     var current by remember(hits) { mutableIntStateOf(-1) }
+    // No count while a search has found nothing yet: "0 matches" would say what only the end of the search can.
+    val counted = query.trim().length >= MIN_CHARS && (progress == null || shown.isNotEmpty())
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -102,7 +114,7 @@ internal fun ReaderSearchPanel(
         SearchField(
             query,
             onQuery,
-            count = if (query.trim().length >= MIN_CHARS) shown.size else null,
+            count = if (counted) shown.size else null,
             onClose = onClose,
             modifier = Modifier.focusRequester(focus)
         )
@@ -117,11 +129,14 @@ internal fun ReaderSearchPanel(
         when {
             query.isBlank() -> Unit
 
-            query.trim().length < MIN_CHARS -> Note(R.string.reader_search_min)
+            query.trim().length < MIN_CHARS -> Note(stringResource(R.string.reader_search_min))
 
-            shown.isEmpty() -> Note(R.string.reader_search_empty)
+            shown.isEmpty() && progress != null -> Searching(progress)
+
+            shown.isEmpty() -> Note(stringResource(R.string.reader_search_empty))
 
             else -> {
+                if (progress != null) Searching(progress)
                 val groups = shown.withIndex().groupBy { it.value.chapter.orEmpty() }
                 LazyColumn(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     groups.forEach { (chapter, entries) ->
@@ -226,10 +241,15 @@ private val FieldText = FlowFolioType.body.copy(
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
 )
 
+/** "Searching… 40%": the search is still reading the book. */
 @Composable
-private fun Note(text: Int) {
+private fun Searching(progress: Float) =
+    Note(stringResource(R.string.reader_search_running, (progress * PERCENT).toInt().coerceIn(0, PERCENT)))
+
+@Composable
+private fun Note(text: String) {
     Text(
-        stringResource(text),
+        text,
         style = FlowFolioType.body.copy(color = FlowFolio.palette.ink2),
         modifier = Modifier.padding(top = 14.dp, start = 4.dp)
     )
@@ -283,3 +303,4 @@ private fun highlightMatch(
 
 private val FIELD_HEIGHT = 46.dp
 private const val MIN_CHARS = 2
+private const val PERCENT = 100

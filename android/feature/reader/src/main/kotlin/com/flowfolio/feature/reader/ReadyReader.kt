@@ -317,6 +317,7 @@ internal fun BoxScope.Controls(
             val hits by parts.book.searchResults.collectAsStateWithLifecycle()
             val searchQuery by parts.book.searchQuery.collectAsStateWithLifecycle()
             val searchMatchCase by parts.book.searchMatchCase.collectAsStateWithLifecycle()
+            val searchProgress by parts.book.searchProgress.collectAsStateWithLifecycle()
             val narrating by parts.book.narrating.collectAsStateWithLifecycle()
             val narratorRate by parts.book.narratorRate.collectAsStateWithLifecycle()
             val narratorContinuous by parts.book.narratorContinuous.collectAsStateWithLifecycle()
@@ -378,6 +379,7 @@ internal fun BoxScope.Controls(
                     parts.book.jumpTo(hit)
                     overlay.dismiss()
                 },
+                search = SearchUi(searchProgress, parts.book::resumeSearch, parts.book::pauseSearch),
                 narrator = narrator,
                 onNarratorToggle = parts.book::toggleNarration,
                 onNarratorRate = parts.book::setNarratorRate,
