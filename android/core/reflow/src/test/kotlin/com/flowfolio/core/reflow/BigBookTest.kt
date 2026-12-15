@@ -172,6 +172,17 @@ class BigBookTest {
         assertEquals(setOf(0), book.parsedChapters().keys)
     }
 
+    @Test
+    fun printedPagesInAChapterNotParsedAreSpreadOverIt() {
+        // Chapter 6 holds printed pages 13 and 14. Unparsed, both markers used to stand at its start, so its first
+        // page read as 14; spread over the chapter, 14 falls after its first page's start.
+        val book = book(pdfPages = true)
+        book.paginate(SPEC, DENSITY, first = 0)
+        assertTrue(6 !in book.parsedChapters())
+        val labels = book.printedPages()
+        assertEquals("13", labels[book.pageOf(Locator(6, 0))])
+    }
+
     private fun book(big: Boolean = true, cacheChars: Long = Long.MAX_VALUE, pdfPages: Boolean = false): ReflowBook {
         val words = (1..400).joinToString(" ") { "word$it" }
         val math = """<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>x</mi></math>"""

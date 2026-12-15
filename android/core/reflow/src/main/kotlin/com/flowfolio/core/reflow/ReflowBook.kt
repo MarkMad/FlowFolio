@@ -79,10 +79,17 @@ class ReflowBook(
     /**
      * Chapter [index] for reading through once (search, carrying highlights over, placing an anchor): the parsed one
      * when it is held, else in a big book a parse of its own that the cache does not keep and the island index never
-     * sees, so the chapters near the reader stay as they are (ADR-0061).
+     * sees, so the chapters near the reader stay as they are (ADR-0061). The last one read aside is kept, so lookups
+     * one after another in the same chapter (carrying highlights over) parse it once.
      */
-    fun chapterAside(index: Int): Chapter =
-        cache.peek(index) ?: if (big) read(index) ?: missing(index) else chapters[index]
+    fun chapterAside(index: Int): Chapter = cache.peek(index) ?: when {
+        !big -> chapters[index]
+
+        else -> lastAside?.takeIf { it.first == index }?.second
+            ?: (read(index) ?: missing(index)).also { lastAside = index to it }
+    }
+
+    @Volatile private var lastAside: Pair<Int, Chapter>? = null
 
     /** Parses chapter [index], with no side effects; null when the book lacks its file. */
     private fun read(index: Int): Chapter? {
@@ -393,14 +400,37 @@ class ReflowBook(
      * page, or when the book has no page list).
      */
     fun printedPages(): List<String?> {
-        val marks =
-            pkg.pageList.mapNotNull { p -> placeOf(p.href, read = false)?.let { it to p.label } }.sortedBy { it.first }
+        val marks = pageMarks().sortedBy { it.first }
         if (marks.isEmpty()) return List(pages.size) { null }
         var m = -1
         return pages.map { page ->
             val at = Locator(page.chapter, page.start)
             while (m + 1 < marks.size && marks[m + 1].first <= at) m++
             marks.getOrNull(m)?.second
+        }
+    }
+
+    /**
+     * The page list's places and labels. A big book does not parse a chapter for this (ADR-0061): the markers of a
+     * chapter not parsed now are spread evenly over its estimated length, in their order. A converted book marks every
+     * printed page, so they fall about where those pages do, and exactly once the reader comes near.
+     */
+    private fun pageMarks(): List<Pair<Locator, String>> {
+        val listed = pkg.pageList.mapNotNull { p ->
+            val chapter = chapterByPath[p.href.substringBefore('#')] ?: return@mapNotNull null
+            Triple(chapter, p.href.substringAfter('#', "").takeIf { it.isNotEmpty() }, p.label)
+        }
+        return listed.groupBy { it.first }.flatMap { (chapter, inChapter) ->
+            val held = if (big) cache.peek(chapter) else chapters[chapter]
+            val length = lengthOf(chapter).toLong()
+            inChapter.mapIndexed { k, (_, anchor, label) ->
+                val offset = when {
+                    anchor == null -> 0
+                    held != null -> held.anchors[anchor] ?: 0
+                    else -> (length * k / inChapter.size).toInt()
+                }
+                Locator(chapter, offset) to label
+            }
         }
     }
 
@@ -417,21 +447,24 @@ class ReflowBook(
         }.sortedBy { it.chapter }
     }
 
-    private fun SourceMark.offset(): Int = anchor?.let { anchorOf(chapter, it, read = true) } ?: 0
-
     /** Where PDF page [page] (0-based) starts in this book, or the nearest page before it; null without markers. */
     fun locatorOfSourcePage(page: Int): Locator? {
         val mark = sourceMarks.firstOrNull { it.page == page }
             ?: sourceMarks.lastOrNull { it.page < page }
             ?: return null
-        return Locator(mark.chapter, mark.offset())
+        return Locator(mark.chapter, mark.anchor?.let { anchorOf(mark.chapter, it, read = true) } ?: 0)
     }
 
     /** The PDF page (0-based) [locator] is in; null without markers. */
     fun sourcePageOf(locator: Locator): Int? {
-        val here = sourceMarks.filter { it.chapter == locator.chapter }.map { it.offset() to it.page }
-            .sortedBy { it.first }.lastOrNull { it.first <= locator.offset }
-        if (here != null) return here.second
+        val inChapter = sourceMarks.filter { it.chapter == locator.chapter }
+        if (inChapter.isNotEmpty()) {
+            // The chapter is read once for all its markers.
+            val anchors = chapterAside(locator.chapter).anchors
+            val here = inChapter.map { (it.anchor?.let(anchors::get) ?: 0) to it.page }
+                .sortedBy { it.first }.lastOrNull { it.first <= locator.offset }
+            if (here != null) return here.second
+        }
         return (sourceMarks.lastOrNull { it.chapter < locator.chapter } ?: sourceMarks.firstOrNull())?.page
     }
 

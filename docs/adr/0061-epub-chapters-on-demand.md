@@ -67,8 +67,9 @@ Option 3.
    battery on a huge book.
 7. **Book-wide indexes become per chapter.** `EpubIslands` indexes a chapter's islands when it is parsed (and again
    when a big book parses it once more), without taking its own lock. In a big book `contents()` and `printedPages()`
-   resolve an anchor in an unparsed chapter to the chapter's start, and the island queue looks two chapters each side
-   of the reader rather than the whole book. A single lookup reads its chapter: a link (`locatorOf(href)`) and a
+   resolve an anchor in an unparsed chapter to the chapter's start (page-list markers are spread evenly over its
+   estimated length instead), and the island queue looks two chapters each side of the reader rather than the whole
+   book. A single lookup reads its chapter: a link (`locatorOf(href)`) and a
    converted PDF's page markers, which are kept by chapter and anchor and placed when asked for
    (`locatorOfSourcePage`, `sourcePageOf`). Whatever reads chapters through once (search, `FlowCarrier`, those
    lookups) uses `chapterAside`: the held chapter, or in a big book a parse of its own that the cache does not keep
@@ -122,4 +123,10 @@ before parsing; and `chapters` was kept as a lazy list instead of becoming `chap
     for themselves forever; `applyNear` now keeps what it lays out. `BigBookTest` (12) covers each. On the emulator,
     a Contents jump followed at once by twelve turns shows drawn text with the app idle after (no layout loop), and a
     whole-book search of `serial-large.epub` leaves the reader's chapters drawn.
+  - A second review found four more: the near-chapter layout job outlived the book it was laying out; a converted
+    PDF's page markers parsed their chapter once per marker; a search typed over kept scanning the whole book (it had
+    no point at which to stop); and a page-list chapter not parsed gave all its pages its last printed number. Fixed:
+    the job is cancelled with the book and checks the session before it applies; markers read their chapter once,
+    and the last chapter read aside is kept; search stops between chapters; and the markers of a chapter not parsed
+    are spread evenly over its estimated length (exact once it is near). `BigBookTest` (13) covers the labels.
   - Not yet checked: `EpubPageTurnBenchmark`, and an island drawn on screen in a chapter after the first.

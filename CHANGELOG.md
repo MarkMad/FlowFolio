@@ -29,7 +29,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   text layouts. Ordinary books are parsed whole at open, as before, and never let a chapter go. Chapters just laid
   out for the pages about to be shown are kept however far from the reader. Search and `FlowCarrier` read a big
   book's chapters aside (`ReflowBook.chapterAside`), so they leave the cache as it was; a converted PDF's page
-  markers and a link's anchor are placed in their chapter when asked for, not at its start.
+  markers and a link's anchor are placed in their chapter when asked for, not at its start. The near-chapter layout
+  is cancelled with the book, a search typed over stops between chapters, and printed page numbers in a chapter not
+  parsed are spread over it rather than all reading as its last.
 - Island ids are numbered per chapter (`chapter × 65,536 + n`), so they no longer depend on parse order;
   `IslandStore.VERSION` is 3, so every book's islands are drawn once more. `EpubIslands` indexes each chapter's
   islands as it is parsed (`ReflowBook.onParsed`). `EpubArchive.sizeOf` gives an entry's uncompressed size.

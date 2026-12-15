@@ -57,7 +57,9 @@ import java.io.FileNotFoundException
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -426,6 +428,8 @@ class ReaderViewModel @Inject constructor(
         stopNarration()
         layoutJob?.cancel()
         planJob?.cancel()
+        nearJob?.cancel()
+        nearJob = null
         bookJobs.forEach { it.cancel() }
         bookJobs.clear()
         thumbnails?.clear()
@@ -735,6 +739,8 @@ class ReaderViewModel @Inject constructor(
     private suspend fun searchEpub(session: EpubSession, query: String): List<SearchHit> {
         val hits = ArrayList<SearchHit>()
         for (chapter in 0 until session.chapterCount) {
+            // A search typed over stops here: a big book is parsed again chapter by chapter (ADR-0061).
+            currentCoroutineContext().ensureActive()
             val (text, offsets) = session.chapterText(chapter)
             if (text.isEmpty()) continue
             for (range in findMatches(text, query, _searchMatchCase.value)) {
@@ -1490,7 +1496,7 @@ class ReaderViewModel @Inject constructor(
     private fun layOutNear(session: EpubSession, pages: List<Int>) {
         if (nearJob?.isActive == true || !session.needsLayout(pages)) return
         nearJob = viewModelScope.launch {
-            if (!session.layOutNear(pages, session.locatorOf(anchorPage))) return@launch
+            if (!session.layOutNear(pages, session.locatorOf(anchorPage)) || epub !== session) return@launch
             anchorPage = session.pageOf(locator ?: session.locatorOf(anchorPage))
             _layoutRevision.update { it + 1 }
             _navigation.value = session.navigation()
