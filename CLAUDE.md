@@ -364,6 +364,22 @@ and hand over the debug APK (`assembleDebug`, fixed dev key ADR-0036), then upda
 (this file, `CHANGELOG.md`, an ADR for anything significant) in one pass. Work changes hands between sessions, so
 leave the repository able to explain itself: what is in flight, what was verified and how, and what is still open.
 
+**Delegating to sub-agents (owner, 2026-12-14).** The main session is the orchestrator. Agents live in
+`.claude/agents/`.
+- **The main session keeps** the plan, the design and the ADRs. It also keeps anything touching concurrency,
+  pagination, locators, memory or native code, every device check, the final review and every commit.
+- **`haiku-coder`** takes mechanical edits whose exact change the brief spells out: renames, call sites once an
+  interface is fixed, copy changes, small standalone scripts.
+- **`sonnet-coder`** takes unit tests and bounded changes across a few named files, against an interface the brief
+  fixes.
+- **Don't delegate what is quicker to do than to brief**, roughly anything under 20 lines or in a file already open.
+  A cross-cutting fix (e.g. on-demand EPUB chapters) is done in the main session, with at most its tests or a test
+  generator handed out.
+- **A brief stands alone.** It names the files, the exact change, the check command to run, and what not to touch.
+- **Parallel agents only on files that don't overlap**; otherwise use `isolation: "worktree"` and merge.
+- **Review every result:** read the diff, then run `spotlessCheck detekt lintDebug testDebugUnitTest` for the
+  modules touched. After two failed attempts, move a task from Haiku to Sonnet and say so.
+
 ## Architecture summary
 
 - Android modules (ADR-0012): `:app`, `:core:model` (JVM), `:core:pdf` (PDFium JNI, NDK), `:core:database` (Room),
