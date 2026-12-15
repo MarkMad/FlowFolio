@@ -12,6 +12,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **Very long books open.** A web-novel compilation of thousands of chapters ran out of memory before its first page;
   such books now open at your place in a few seconds and read normally. Their page numbers are estimates at first and
   settle as you read.
+- **Find a chapter by number.** In a book with a long contents, Contents has a "Chapter number" field: the list
+  scrolls to the chapter as you type, and Go opens it.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
@@ -30,6 +32,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - Island ids are numbered per chapter (`chapter × 65,536 + n`), so they no longer depend on parse order;
   `IslandStore.VERSION` is 3, so every book's islands are drawn once more. `EpubIslands` indexes each chapter's
   islands as it is parsed (`ReflowBook.onParsed`). `EpubArchive.sizeOf` gives an entry's uncompressed size.
+- Contents of 30 entries or more get a chapter-number field (`ChapterFind` in `NavigationPanels.kt`); the entry is
+  found by `PageLookup.chapterNumbered`: the title whose first number is the one typed, else any title with it as a
+  number of its own.
 
 ### Tools
 - `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,

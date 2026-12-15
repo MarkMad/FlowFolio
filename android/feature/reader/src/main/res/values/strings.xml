@@ -79,6 +79,8 @@
     <string name="reader_narrator_no_focus">The narrator can\'t speak while another app holds the audio, such as a call.</string>
     <string name="reader_go_to">Go to page</string>
     <string name="reader_go_to_title">Go to page</string>
+    <string name="reader_contents_find_label">Chapter number</string>
+    <string name="reader_contents_find_none">No chapter %1$s in the contents</string>
     <string name="reader_go_to_label">Page</string>
     <string name="reader_go_to_hint">As printed (214, xiv) or 1–%1$d</string>
     <string name="reader_go_to_not_found">No such page. Try a printed page number or 1–%1$d.</string>
