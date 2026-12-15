@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.PorterDuff
 import android.util.LruCache
 import com.flowfolio.core.reflow.Block
+import com.flowfolio.core.reflow.Chapter
 import com.flowfolio.core.reflow.IslandSpan
 import com.flowfolio.core.reflow.Page
 import com.flowfolio.core.reflow.ReflowBook
@@ -39,9 +40,11 @@ internal data class IslandWork(
  */
 @Suppress("TooManyFunctions") // the book's one place for island sizes, images and the work queue
 internal class EpubIslands(private val book: ReflowBook) {
-    private var measuredFor: Pair<Float, Int>? = null
+    @Volatile private var measuredFor: Pair<Float, Int>? = null
     private var store: IslandStore? = null
-    private val sizes = HashMap<Int, IslandBox>()
+
+    /** Concurrent because [index] reads it from the parsing thread; every change still holds this class's lock. */
+    private val sizes: MutableMap<Int, IslandBox> = java.util.concurrent.ConcurrentHashMap()
 
     /**
      * Another text size's stored equations (M3: islands per layout): scaled, their sizes lay the book out and their
@@ -50,20 +53,60 @@ internal class EpubIslands(private val book: ReflowBook) {
     private var fallback: IslandStore? = null
     private val estimated = HashSet<Int>()
     private val standIns = HashSet<Int>()
-    private val spans: Map<Int, IslandSpan> = book.chapters.flatMap { c ->
-        c.blocks.filterIsInstance<Block.Text>().flatMap {
-            it.text.getSpans(0, it.text.length, IslandSpan::class.java).asList()
-        }
-    }.associateBy { it.id }
+
+    /**
+     * Inline islands' spans by id, from every chapter parsed so far (ADR-0061: a big book's chapters are parsed as they
+     * are needed, and parsed again after being let go, so this is filled by [index] as they come).
+     */
+    private val spans: MutableMap<Int, IslandSpan> = java.util.concurrent.ConcurrentHashMap()
 
     /** Equations, which are stored in black whatever the paper. */
-    private val math: Set<Int> = book.chapters.indices.flatMap { book.mathIds(it) }.toSet()
+    private val math: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Some chapter parsed so far has a block island. */
+    @Volatile private var blockIslands = false
+
+    /**
+     * Adds [chapter]'s islands to the book's indexes, giving its inline ones the sizes already known. Called from the
+     * parsing thread, which may hold other chapters' locks, so it takes no lock of this class.
+     */
+    private fun index(chapter: Chapter) {
+        val column = measuredFor?.second ?: 0
+        for (block in chapter.blocks) {
+            when (block) {
+                is Block.Island -> {
+                    blockIslands = true
+                    if (block.kind == "math") math += block.id
+                }
+
+                is Block.Text -> block.text.getSpans(0, block.text.length, IslandSpan::class.java).forEach {
+                    indexSpan(it, column)
+                }
+
+                is Block.Image -> Unit
+            }
+        }
+    }
+
+    private fun indexSpan(span: IslandSpan, column: Int) {
+        spans[span.id] = span
+        if (span.kind == "math") math += span.id
+        sizeSpan(span, column)
+        images.get(span.id)?.let { span.image = it }
+    }
+
     private val images = object : LruCache<Int, Bitmap>(IMAGE_BYTES) {
         override fun sizeOf(key: Int, value: Bitmap) = value.allocationByteCount
 
         override fun entryRemoved(evicted: Boolean, key: Int, oldValue: Bitmap, newValue: Bitmap?) {
             spans[key]?.let { if (it.image === oldValue) it.image = null }
         }
+    }
+
+    // After [images]: indexing gives re-parsed spans the images already in memory.
+    init {
+        book.parsedChapters().values.forEach(::index)
+        book.onParsed = { _, chapter -> index(chapter) }
     }
 
     /** The ink the images in memory are drawn in; another paper loads them again. */
@@ -73,8 +116,11 @@ internal class EpubIslands(private val book: ReflowBook) {
     var revision = 0
         private set
 
-    /** The book has islands at all (without unpacking their markup). */
-    val any: Boolean = spans.isNotEmpty() || book.chapters.any { c -> c.blocks.any { it is Block.Island } }
+    /**
+     * The book has islands at all (without unpacking their markup): in a big book, as far as its chapters parsed so far
+     * tell (ADR-0061), so the island WebView comes when the first chapter with islands does.
+     */
+    val any: Boolean get() = spans.isNotEmpty() || blockIslands
 
     /**
      * A layout for [bodyPx] text in a column [widthPx] wide, with [store] holding what earlier visits measured and drew
@@ -111,13 +157,15 @@ internal class EpubIslands(private val book: ReflowBook) {
      */
     private fun applySpans() {
         val column = measuredFor?.second ?: 0
-        spans.values.forEach { span ->
-            val box = sizes[span.id]
-            val scale = if (box != null && column in 1 until box.w) column.toFloat() / box.w else 1f
-            span.width = box?.let { (it.w * scale).toInt() } ?: 0
-            span.ascent = box?.let { (it.baseline * scale).toInt() } ?: 0
-            span.descent = box?.let { ((it.h - it.baseline) * scale).toInt() } ?: 0
-        }
+        spans.values.forEach { sizeSpan(it, column) }
+    }
+
+    private fun sizeSpan(span: IslandSpan, column: Int) {
+        val box = sizes[span.id]
+        val scale = if (box != null && column in 1 until box.w) column.toFloat() / box.w else 1f
+        span.width = box?.let { (it.w * scale).toInt() } ?: 0
+        span.ascent = box?.let { (it.baseline * scale).toInt() } ?: 0
+        span.descent = box?.let { ((it.h - it.baseline) * scale).toInt() } ?: 0
     }
 
     @Synchronized
@@ -177,7 +225,7 @@ internal class EpubIslands(private val book: ReflowBook) {
         val (bodyPx, width) = measuredFor ?: return null
         val order = if (onlyCurrent) listOf(current) else book.nearestChapters(current)
         return order.firstOrNull { c -> items(c).any { it.id !in sizes || it.id in estimated } }?.let { chapter ->
-            IslandWork(chapter, book.chapters[chapter].path, items(chapter), bodyPx, width)
+            IslandWork(chapter, book.chapterPath(chapter), items(chapter), bodyPx, width)
         }
     }
 
@@ -195,7 +243,7 @@ internal class EpubIslands(private val book: ReflowBook) {
             }
             .firstOrNull { (_, missing) -> missing.isNotEmpty() }
             ?.let { (chapter, missing) ->
-                IslandWork(chapter, book.chapters[chapter].path, items(chapter), bodyPx, width, missing, ink)
+                IslandWork(chapter, book.chapterPath(chapter), items(chapter), bodyPx, width, missing, ink)
             }
     }
 
@@ -217,7 +265,7 @@ internal class EpubIslands(private val book: ReflowBook) {
             .firstOrNull { (_, ids) -> ids.isNotEmpty() }
             ?.let { (chapter, ids) ->
                 val batch = ids.take(CACHE_BATCH).toSet()
-                IslandWork(chapter, book.chapters[chapter].path, items(chapter), bodyPx, width, batch, ink, true)
+                IslandWork(chapter, book.chapterPath(chapter), items(chapter), bodyPx, width, batch, ink, true)
             }
     }
 
@@ -310,7 +358,14 @@ private fun IslandBox.scaled(s: Float) =
     IslandBox(id, (w * s).toInt().coerceAtLeast(1), (h * s).toInt().coerceAtLeast(1), (baseline * s).toInt(), top, left)
 
 /** Chapters ordered by distance from [current], [current] first. */
-private fun ReflowBook.nearestChapters(current: Int) = chapters.indices.sortedBy { kotlin.math.abs(it - current) }
+private fun ReflowBook.nearestChapters(current: Int): List<Int> {
+    // A big book's islands are measured and drawn ahead only near the reader (ADR-0061), not across the whole book.
+    val range = if (big) (current - NEAR_ISLAND_CHAPTERS)..(current + NEAR_ISLAND_CHAPTERS) else chapters.indices
+    return range.filter { it in chapters.indices }.sortedBy { kotlin.math.abs(it - current) }
+}
+
+/** Chapters each side of the reader's whose islands a big book measures and draws ahead. */
+private const val NEAR_ISLAND_CHAPTERS = 2
 
 /** The islands shown on [page]: block ones, and inline ones in its lines. */
 private fun ReflowBook.islandIdsOn(page: Page): List<Int> {

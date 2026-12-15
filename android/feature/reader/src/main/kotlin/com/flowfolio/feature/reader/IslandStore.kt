@@ -69,10 +69,10 @@ internal class IslandStore private constructor(val dir: File, val bodyPx: Float)
 
     companion object {
         /**
-         * Raised whenever stored islands could no longer match the book (island ids come from parse order) or are drawn
-         * differently (2: maths inside tables in the paper's ink).
+         * Raised whenever stored islands could no longer match the book (island ids come from the parser) or are drawn
+         * differently (2: maths inside tables in the paper's ink; 3: ids numbered within their chapter, ADR-0061).
          */
-        private const val VERSION = 2
+        private const val VERSION = 3
         private const val SIZES = "sizes-"
         private val LAYOUT = Regex("v$VERSION-([0-9]+)-([0-9]+)")
         private const val SIZE_FIELDS = 4

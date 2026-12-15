@@ -9,11 +9,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **The narrator uses your phone's speech engine.** Narrator Mode now reads with the engine chosen in your phone's
   text-to-speech settings, rather than always picking Google's when it is installed. "More voices" opens those
   settings.
+- **Very long books open.** A web-novel compilation of thousands of chapters ran out of memory before its first page;
+  such books now open at your place in a few seconds and read normally. Their page numbers are estimates at first and
+  settle as you read.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
   superseding ADR-0059's engine choice). `preferredEngine` and `GOOGLE_ENGINE` are gone; the manifest's
   `TTS_SERVICE` query stays, since Android 11+ needs it to see any engine.
+
+### Reader
+- EPUB chapters on demand (ADR-0061). `ReflowBook` parses chapters through `ChapterCache` (LRU, bounded at 1/32 of the
+  heap in characters, one parse per chapter at a time). A *big* book (spine XHTML over 8 MB) is not parsed or laid out
+  whole: it opens at the reader's chapter, `layOutRest` does nothing, `ReaderViewModel` lays out the chapters about to
+  be shown through `EpubSession.layOutNear`, and chapters more than two away keep their pages' places without their
+  text layouts. Ordinary books are parsed whole at open, as before, and never let a chapter go. Chapters just laid
+  out for the pages about to be shown are kept however far from the reader. Search and `FlowCarrier` read a big
+  book's chapters aside (`ReflowBook.chapterAside`), so they leave the cache as it was; a converted PDF's page
+  markers and a link's anchor are placed in their chapter when asked for, not at its start.
+- Island ids are numbered per chapter (`chapter × 65,536 + n`), so they no longer depend on parse order;
+  `IslandStore.VERSION` is 3, so every book's islands are drawn once more. `EpubIslands` indexes each chapter's
+  islands as it is parsed (`ReflowBook.onParsed`). `EpubArchive.sizeOf` gives an entry's uncompressed size.
+
+### Tools
+- `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,
+  for checking that huge books open (about 30 MB; not written by default).
 
 ### Build
 - Tesseract builds on Windows: `TesseractConventionPlugin` looked for `cmake`, `ninja` and `llvm-strip` without the

@@ -195,9 +195,12 @@ class FlowCarrier @Inject constructor(
     private fun spanOf(book: ReflowBook, at: Locator, quote: String): Int =
         Matcher(chapterText(book, at.chapter)).find(quote, at.offset)?.let { it.last - it.first + 1 } ?: quote.length
 
-    /** A chapter's text at its locator offsets: text blocks as they are, pictures and islands as one character each. */
+    /**
+     * A chapter's text at its locator offsets: text blocks as they are, pictures and islands as one character each.
+     * Read aside, so a big book keeps the chapters near the reader (ADR-0061).
+     */
     private fun chapterText(book: ReflowBook, chapter: Int): String {
-        val c = book.chapters[chapter]
+        val c = book.chapterAside(chapter)
         val out = CharArray(c.length) { OBJECT }
         for (b in c.blocks) {
             if (b is Block.Text) {

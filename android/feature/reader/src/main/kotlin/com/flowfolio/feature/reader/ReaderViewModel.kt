@@ -213,6 +213,7 @@ class ReaderViewModel @Inject constructor(
             saved[KEY_LOCATOR] = value?.encode()
         }
     private var layoutJob: Job? = null
+    private var nearJob: Job? = null
 
     /** An EPUB's saved page when it has no locator yet, used by its first layout. */
     private var startPage: Int? = null
@@ -1475,6 +1476,29 @@ class ReaderViewModel @Inject constructor(
         cache?.request(keys, newBudgetBytes = minOf(keys.sumOf { it.size.argbBytes }, MAX_CACHE_BYTES))
         if (pendingLayout == null) nextIslandWork()
         viewModelScope.launch { loadEpubLinks(session, pages) }
+        if (pendingLayout == null) layOutNear(session, pages)
+    }
+
+    /**
+     * A big book lays out the chapters about to be shown as the reader reaches them (ADR-0061); its page numbers
+     * settle as it goes, so the reader's place is kept by its locator.
+     *
+     * The layout centres on [anchorPage], the page being shown: [locator] still holds the place before a jump here,
+     * since [saveProgress] runs after [replan]. Once laid out, the place is read back from [locator], which by then
+     * follows every page shown while the layout ran.
+     */
+    private fun layOutNear(session: EpubSession, pages: List<Int>) {
+        if (nearJob?.isActive == true || !session.needsLayout(pages)) return
+        nearJob = viewModelScope.launch {
+            if (!session.layOutNear(pages, session.locatorOf(anchorPage))) return@launch
+            anchorPage = session.pageOf(locator ?: session.locatorOf(anchorPage))
+            _layoutRevision.update { it + 1 }
+            _navigation.value = session.navigation()
+            publishReady()
+            // This job is done: let replan's own layOutNear lay out pages shown while it ran, rather than be refused.
+            nearJob = null
+            replan()
+        }
     }
 
     /** An EPUB's links for [pages], found in the current layout; a new layout drops the old ones. */

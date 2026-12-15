@@ -66,6 +66,9 @@ class EpubArchive private constructor(private val zip: Container) : Closeable {
 
     fun contains(path: String): Boolean = normalize(path)?.let(zip::sizeOf) != null
 
+    /** The size [path] says it inflates to, without reading it; null when it is missing or unknown (ADR-0061). */
+    fun sizeOf(path: String): Long? = normalize(path)?.let(zip::sizeOf)
+
     override fun close() = zip.close()
 
     companion object {

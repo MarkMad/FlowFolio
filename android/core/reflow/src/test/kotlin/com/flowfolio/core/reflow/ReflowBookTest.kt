@@ -155,7 +155,7 @@ class ReflowBookTest {
         val book = book(pdfPages = true)
         val section = Locator(0, book.chapters[0].anchors.getValue("page-2"))
         // 0-based PDF pages, whatever the printed labels say.
-        assertEquals(listOf(0, 1, 2), book.sourcePages.map { it.second })
+        assertEquals(listOf(0, 1, 2), (0..2).map { book.sourcePageOf(book.locatorOfSourcePage(it)!!) })
         assertEquals(section, book.locatorOfSourcePage(1))
         assertEquals(Locator(1, book.chapters[1].anchors.getValue("page-3")), book.locatorOfSourcePage(2))
         // A page without a marker of its own (a page of only a figure) goes to the last marked page before it.
@@ -169,7 +169,6 @@ class ReflowBookTest {
     @Test
     fun aBookWithoutPdfMarkersHasNoSourcePages() {
         val book = book()
-        assertTrue(book.sourcePages.isEmpty())
         assertNull(book.locatorOfSourcePage(0))
         assertNull(book.sourcePageOf(Locator(0, 0)))
     }
