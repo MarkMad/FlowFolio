@@ -87,6 +87,7 @@ internal fun ColumnScope.ReaderSettingsContent(
     viewModel: ReaderSettingsViewModel = hiltViewModel()
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val peek = LocalPanelPeek.current
     val tabs = buildList {
         if (reflowable) add(SheetTab(stringResource(R.string.reader_tab_text), Glyph.TextSize, ReaderTestTags.TAB_TEXT))
         add(SheetTab(stringResource(R.string.reader_tab_page), Glyph.Page, ReaderTestTags.TAB_PAGE))
@@ -134,7 +135,10 @@ internal fun ColumnScope.ReaderSettingsContent(
             when (tabs[index].tag) {
                 ReaderTestTags.TAB_TEXT -> {
                     BookTextScope(viewModel)
-                    TextChoice(settings.text, bookFont, viewModel::setText)
+                    TextChoice(settings.text, bookFont) {
+                        peek?.show()
+                        viewModel.setText(it)
+                    }
                 }
 
                 ReaderTestTags.TAB_PAGE -> PageChoice(settings, viewModel)
@@ -149,12 +153,17 @@ internal fun ColumnScope.ReaderSettingsContent(
 @Composable
 private fun PageChoice(settings: UserSettings, viewModel: ReaderSettingsViewModel) {
     val reveal = LocalPaperReveal.current
+    val peek = LocalPanelPeek.current
     StackedOpt(stringResource(R.string.reader_paper)) {
         PaperSwatches(settings.paperStyle) { style ->
+            peek?.show()
             if (reveal != null) reveal.change(style, viewModel::setPaperStyle) else viewModel.setPaperStyle(style)
         }
     }
-    AtmosphereRow(settings, viewModel::chooseAtmosphere)
+    AtmosphereRow(settings) {
+        peek?.show()
+        viewModel.chooseAtmosphere(it)
+    }
     OptRow(stringResource(R.string.reader_turn)) {
         FlowFolioSegmented(
             listOf(
@@ -167,14 +176,17 @@ private fun PageChoice(settings: UserSettings, viewModel: ReaderSettingsViewMode
             modifier = Modifier.testTag(ReaderTestTags.SETTING_TURN)
         )
     }
-    DirectionChoice(viewModel)
+    DirectionChoice(viewModel, peek)
     val scroll = settings.pageTurn == PageTurn.SCROLL
     SwitchRow(
         stringResource(R.string.reader_two_pages),
         settings.readerSpreads,
         ReaderTestTags.SETTING_SPREADS,
         enabled = !scroll,
-        onChange = viewModel::setSpreads
+        onChange = {
+            peek?.show()
+            viewModel.setSpreads(it)
+        }
     )
     SwitchRow(
         stringResource(R.string.reader_cover_alone),
@@ -182,13 +194,16 @@ private fun PageChoice(settings: UserSettings, viewModel: ReaderSettingsViewMode
         ReaderTestTags.SETTING_COVER,
         enabled = settings.readerSpreads && !scroll,
         divider = false,
-        onChange = viewModel::setCoverAlone
+        onChange = {
+            peek?.show()
+            viewModel.setCoverAlone(it)
+        }
     )
 }
 
 /** Which way this book's pages run (a per-book choice): right to left for Arabic, Hebrew and similar books. */
 @Composable
-private fun DirectionChoice(viewModel: ReaderSettingsViewModel) {
+private fun DirectionChoice(viewModel: ReaderSettingsViewModel, peek: PanelPeek?) {
     val rightToLeft by viewModel.rightToLeft.collectAsStateWithLifecycle()
     OptRow(stringResource(R.string.reader_direction)) {
         FlowFolioSegmented(
@@ -197,7 +212,10 @@ private fun DirectionChoice(viewModel: ReaderSettingsViewModel) {
                 stringResource(R.string.reader_direction_rtl_short)
             ),
             if (rightToLeft) 1 else 0,
-            { viewModel.setRightToLeft(it == 1) },
+            {
+                peek?.show()
+                viewModel.setRightToLeft(it == 1)
+            },
             modifier = Modifier.testTag(ReaderTestTags.SETTING_DIRECTION)
         )
     }
@@ -260,6 +278,7 @@ private fun ControlsChoice(settings: UserSettings, viewModel: ReaderSettingsView
 private fun BrightnessRow(settings: UserSettings, viewModel: ReaderSettingsViewModel) {
     val brightnessOn = settings.readerBrightness >= 0f
     val brightnessValue = if (brightnessOn) settings.readerBrightness.coerceIn(0f, 1f) else DEFAULT_SLIDER_BRIGHTNESS
+    val peek = LocalPanelPeek.current
     SoundRow(
         stringResource(R.string.reader_chip_brightness),
         on = brightnessOn,
@@ -269,6 +288,7 @@ private fun BrightnessRow(settings: UserSettings, viewModel: ReaderSettingsViewM
         sliderAlwaysEnabled = true,
         onToggle = { viewModel.setReaderBrightness(if (brightnessOn) -1f else DEFAULT_SLIDER_BRIGHTNESS) }
     ) {
+        peek?.show()
         viewModel.setReaderBrightness(it.coerceIn(MIN_BRIGHTNESS, 1f))
     }
 }

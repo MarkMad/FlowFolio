@@ -2,6 +2,7 @@ package com.flowfolio.feature.reader
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,14 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -56,6 +60,7 @@ import com.flowfolio.core.designsystem.dragDownToDismiss
 import com.flowfolio.core.designsystem.glass
 import com.flowfolio.core.designsystem.swipeTabs
 import com.flowfolio.core.model.Bookmark
+import kotlinx.coroutines.delay
 
 /**
  * Catches taps outside an open panel and closes it (and Back closes it), so a tap meant to dismiss never turns a
@@ -119,8 +124,8 @@ internal fun BoxScope.ReaderPanels(
         }
         RibbonList(mark.all, navigation, jump)
     }
-    // Aa changes how the page looks, so it sits over the dock and leaves more of the page in view (owner, 2026-12-15).
-    DockPanel(panel == Panel.SETTINGS, overDock = true, onDismiss = onDismiss) {
+    // Aa changes how the page looks, so it fades while a change shows on the page (owner, 2026-12-16).
+    DockPanel(panel == Panel.SETTINGS, peeks = true, onDismiss = onDismiss) {
         ReaderSettingsContent(s.reflowable, s.bookFont, flow, onFlow)
     }
     DockPanel(panel == Panel.SEARCH, onDismiss = onDismiss) {
@@ -209,15 +214,14 @@ private fun ContentsHeaderless(tabs: @Composable () -> Unit, content: @Composabl
 /**
  * Every reader panel (`.rpanel`, ADR-0052): a glass card as wide as the dock (560 dp unfolded, the width less a margin
  * folded), [PANEL_GAP] above it, or above the keyboard while one is up, rising into place. [LocalDockSpace] says how
- * tall the dock is, so the gap is the same for every panel, folded and unfolded (owner, 2026-11-10). With [overDock]
- * the panel comes down over the dock to the navigation bar, keeping the height it has above the dock, so the dock's
- * height of the page shows above it.
+ * tall the dock is, so the gap is the same for every panel, folded and unfolded (owner, 2026-11-10). A panel that
+ * [peeks] fades nearly away for a moment whenever its content calls [LocalPanelPeek], so the page shows the change.
  */
 @Composable
 private fun BoxScope.DockPanel(
     visible: Boolean,
     inner: Dp = PANEL_PADDING,
-    overDock: Boolean = false,
+    peeks: Boolean = false,
     onDismiss: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -225,10 +229,8 @@ private fun BoxScope.DockPanel(
     val dock = LocalDockSpace.current.height
     val ime = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     val status = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-    val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
-    val above = if (ime > 0.dp) ime + PANEL_GAP else dock + PANEL_GAP
-    val bottom = if (ime == 0.dp && overDock) navBar + PANEL_GAP else above
-    val room = LocalWindowInfo.current.containerDpSize.height - above - status - TOP_BAR_CLEARANCE
+    val bottom = if (ime > 0.dp) ime + PANEL_GAP else dock + PANEL_GAP
+    val room = LocalWindowInfo.current.containerDpSize.height - bottom - status - TOP_BAR_CLEARANCE
     AnimatedVisibility(
         visible,
         Modifier
@@ -239,17 +241,30 @@ private fun BoxScope.DockPanel(
         exit = fadeOut(tween(Motion.FAST_MS)) +
             slideOutVertically(tween(Motion.FAST_MS, easing = Motion.EmphasizedExit)) { it / DROP_FRACTION }
     ) {
-        Column(
-            Modifier
-                .widthIn(max = READER_DOCK_WIDTH)
-                .fillMaxWidth()
-                .heightIn(max = room.coerceAtLeast(MIN_PANEL))
-                .dragDownToDismiss(onDismiss)
-                .glass(PanelShape)
-                // Room above the content for the grip that says "pull down to close".
-                .padding(start = inner, end = inner, bottom = inner, top = maxOf(inner, GRIP_CLEARANCE)),
-            content = content
-        )
+        val peek = remember { PanelPeek() }
+        var faded by remember { mutableStateOf(false) }
+        LaunchedEffect(peek.changes) {
+            if (peek.changes > 0) {
+                faded = true
+                delay(PEEK_MS)
+                faded = false
+            }
+        }
+        val alpha by animateFloatAsState(if (faded) PEEK_ALPHA else 1f, tween(Motion.MEDIUM_MS), label = "peek")
+        CompositionLocalProvider(LocalPanelPeek provides peek.takeIf { peeks }) {
+            Column(
+                Modifier
+                    .widthIn(max = READER_DOCK_WIDTH)
+                    .fillMaxWidth()
+                    .heightIn(max = room.coerceAtLeast(MIN_PANEL))
+                    .graphicsLayer { this.alpha = alpha }
+                    .dragDownToDismiss(onDismiss)
+                    .glass(PanelShape)
+                    // Room above the content for the grip that says "pull down to close".
+                    .padding(start = inner, end = inner, bottom = inner, top = maxOf(inner, GRIP_CLEARANCE)),
+                content = content
+            )
+        }
     }
 }
 

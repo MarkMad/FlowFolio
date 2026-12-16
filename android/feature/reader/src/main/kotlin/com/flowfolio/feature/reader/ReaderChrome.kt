@@ -173,14 +173,15 @@ internal fun BoxScope.ReaderChrome(
     // right-hand rail sat on the right page's line ends). The dock keeps clear of the riffle bar by its height.
     var riffleHeight by remember { mutableStateOf(0.dp) }
     var dockHeight by remember { mutableStateOf(0.dp) }
+    val riffleShown = riffleShown(bottomBarVisible, panel)
     // What the panels keep clear of: the riffle card (its own navigation-bar padding included), else the tools.
     val navBar = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
     val space = LocalDockSpace.current
-    space.height = dockClearance(bottomBarVisible, controlsVisible, riffleHeight, dockHeight, navBar)
+    space.height = dockClearance(riffleShown, controlsVisible, riffleHeight, dockHeight, navBar)
     // The mock's `.dock` is one glass card: the riffle strip with the tools under it. The tools stand on their own
     // only while the riffle bar is away (a panel is open, or the bar was dismissed), so they stay in reach.
     AnimatedVisibility(
-        controlsVisible && !bottomBarVisible,
+        controlsVisible && !riffleShown,
         Modifier
             .align(Alignment.BottomCenter)
             .navigationBarsPadding(),
@@ -192,7 +193,7 @@ internal fun BoxScope.ReaderChrome(
         }
     }
     AnimatedVisibility(
-        bottomBarVisible,
+        riffleShown,
         Modifier.align(Alignment.BottomCenter),
         enter = slideInVertically(slide) { it * 2 } + fadeIn(tween(Motion.MEDIUM_MS, easing = Motion.EaseOut)),
         exit = slideOutVertically(slide) { it * 2 } + fadeOut(tween(Motion.MEDIUM_MS, easing = Motion.EaseOut))
@@ -212,7 +213,7 @@ internal fun BoxScope.ReaderChrome(
     // carries the way back from a detour with it (owner, M5 round 3).
     // While a panel is open the number would sit under the dock, over the text; the panel has the reader's attention.
     val panelOpen = controlsVisible && panel != Panel.NONE
-    if (!bottomBarVisible && state.turn != PageTurn.SCROLL && !panelOpen) {
+    if (!riffleShown && state.turn != PageTurn.SCROLL && !panelOpen) {
         // With the riffle bar dismissed the dock still sits at the foot: the number rides above it.
         PageNumber(state, navigation, flow, actions, controlsVisible, lift = if (controlsVisible) dockHeight else 0.dp)
     }
@@ -739,8 +740,15 @@ private fun coachSpotOf(panel: Panel): CoachSpot? = when (panel) {
     else -> null
 }
 
+/**
+ * Whether the riffle strip shows: only while no panel is open. An open panel puts it away, the tools stand on their
+ * own, and every panel sits just above them, so each shows the same amount of page and the tools stay in reach
+ * (owner, 2026-12-16).
+ */
+internal fun riffleShown(bottomBarVisible: Boolean, panel: Panel): Boolean = bottomBarVisible && panel == Panel.NONE
+
 /** What the panels keep clear of: the riffle card (navigation bar included), else the tools, else the bar. */
-private fun dockClearance(riffle: Boolean, controls: Boolean, riffleHeight: Dp, toolsHeight: Dp, navBar: Dp): Dp =
+internal fun dockClearance(riffle: Boolean, controls: Boolean, riffleHeight: Dp, toolsHeight: Dp, navBar: Dp): Dp =
     when {
         riffle -> riffleHeight
         controls -> toolsHeight + navBar

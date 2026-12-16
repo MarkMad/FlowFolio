@@ -9,8 +9,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **The narrator uses your phone's speech engine.** Narrator Mode now reads with the engine chosen in your phone's
   text-to-speech settings, rather than always picking Google's when it is installed. "More voices" opens those
   settings.
-- **See the page while you change its text.** The Aa panel now sits over the riffle bar instead of above it, so more
-  of the page shows above it as you change the font, size or spacing.
+- **Every reader panel sits just above the tools.** While a panel is open the riffle strip steps away and the panel
+  sits over its place, so every panel shows the same amount of page and the tools stay in reach to switch panels.
+- **See the page while you change its text.** After each change in the Aa panel that shows on the page (font, size,
+  spacing, margins, paper, spreads, brightness), the panel fades nearly away for a moment so you see the result.
 
 ### Narrator
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
