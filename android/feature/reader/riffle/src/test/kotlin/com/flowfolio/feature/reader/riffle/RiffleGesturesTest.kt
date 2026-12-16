@@ -42,6 +42,12 @@ class RiffleGesturesTest {
         // Beside the ribbon by more than 26 dp, or on the block itself: the block.
         assertEquals(StripHit.Block, StripHits.at(900f + 27 * 2.5f, g.bottom + 40f, g, 900f, stacks))
         assertEquals(StripHit.Block, StripHits.at(900f, (g.top + g.bottom) / 2, g, 900f, stacks))
+        // Between two close stacks the nearer is hit; just past the band below the block's top, neither is.
+        val close = listOf(900f, 960f)
+        assertEquals(StripHit.Flag(1), StripHits.at(940f, g.top - 10f, g, pinX = 100f, stackXs = close))
+        val band = FlagStacking.HIT_BELOW_TOP_DP * g.density
+        assertEquals(StripHit.Flag(0), StripHits.at(900f, g.top + band, g, pinX = 100f, stackXs = close))
+        assertEquals(StripHit.Block, StripHits.at(900f, g.top + band + 1, g, pinX = 100f, stackXs = close))
     }
 
     @Test

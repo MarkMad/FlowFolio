@@ -2,7 +2,6 @@ package com.flowfolio.core.model
 
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** A page's size in PDF points (1/72 inch), after the page's own rotation is applied. */
 data class PageSize(val widthPt: Float, val heightPt: Float) {
@@ -22,12 +21,6 @@ data class PageSize(val widthPt: Float, val heightPt: Float) {
         val w = max(1, minOf(maxWidthPx, floor(widthPt * scale + EPSILON).toInt()))
         val h = max(1, minOf(maxHeightPx, floor(heightPt * scale + EPSILON).toInt()))
         return PixelSize(w, h)
-    }
-
-    /** Pixel size at a given zoom, where 1.0 means [fitInside] the viewport. */
-    fun atZoom(base: PixelSize, zoom: Float): PixelSize {
-        require(zoom > 0f) { "zoom must be positive: $zoom" }
-        return PixelSize(max(1, (base.width * zoom).roundToInt()), max(1, (base.height * zoom).roundToInt()))
     }
 
     private companion object {

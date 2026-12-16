@@ -112,6 +112,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 ### Tools
 - `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,
   for checking that huge books open (about 30 MB; not written by default).
+### Tests
+- Removed code that only its tests still used: `Sha256` (`PackFetch` hashes packs itself), the riffle's `RiffleState`
+  machine (the scrubber keeps its own state, tested through its gestures), `FlagStacking.stackAt` (`StripHits.at`
+  does the hit test; its nearer-stack and band checks moved to `RiffleGesturesTest`), `ChromeTimer.pageTurned`,
+  `PageSize.atZoom` and `LibraryViewModel.onFilePicked`.
+- `FolderSyncTest` passes on Windows: `DefaultFolderSync` saved a folder's state with `File.renameTo`, which does not
+  replace an existing file there, so the second save was lost. It now moves the file with `Files.move`, replacing it
+  in one step; Android behaves as before.
 
 ### Build
 - Tesseract builds on Windows: `TesseractConventionPlugin` looked for `cmake`, `ninja` and `llvm-strip` without the

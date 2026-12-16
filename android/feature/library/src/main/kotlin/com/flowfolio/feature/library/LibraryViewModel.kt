@@ -390,9 +390,6 @@ class LibraryViewModel @Inject constructor(
 
     fun onQuery(query: String) = view.update { it.copy(query = query) }
 
-    /** A file chosen with the in-app picker. */
-    fun onFilePicked(uri: String) = onFilesPicked(listOf(uri))
-
     /** Files chosen with the in-app picker (one or several). */
     fun onFilesPicked(uris: List<String>) {
         if (uris.isNotEmpty()) request(ImportRequest.Files(uris.distinct()))

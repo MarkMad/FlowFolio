@@ -1,6 +1,5 @@
 package com.flowfolio.feature.reader.riffle
 
-import kotlin.math.abs
 import kotlin.math.hypot
 
 /** One flag, or several close together shown as one with a count (spec 3.3); [x] is where it is drawn. */
@@ -38,13 +37,6 @@ object FlagStacking {
         }
         if (group.isNotEmpty()) out += FlagStack(group, groupX)
         return out
-    }
-
-    /** The stack under a touch at ([x], [y]), the nearest within [area]'s half width, or null. */
-    fun stackAt(stacks: List<FlagStack>, x: Float, y: Float, area: FlagHitArea) = if (y > area.lowestY) {
-        null
-    } else {
-        stacks.filter { abs(it.x - x) <= area.halfWidthPx }.minByOrNull { abs(it.x - x) }
     }
 }
 

@@ -56,7 +56,7 @@ class LibraryViewModelTest {
         val settings = FakeSettings(UserSettings(onlineLookupAsked = true))
         val vm = vm(settings)
         backgroundScope.launch { vm.uiState.collect {} }
-        vm.onFilePicked("content://docs/a")
+        vm.onFilesPicked(listOf("content://docs/a"))
         val dialog = vm.uiState.value.dialog as LibraryDialog.ChooseStorage
         assertTrue(dialog.firstTime)
         assertEquals(StorageMode.COPY, dialog.initial)
@@ -68,7 +68,7 @@ class LibraryViewModelTest {
         assertTrue(settings.state.value.storageNoticeSeen)
         assertEquals(Triple("content://docs/a", StorageMode.LINK, false), library.imports.single())
 
-        vm.onFilePicked("content://docs/b")
+        vm.onFilesPicked(listOf("content://docs/b"))
         assertNull("no dialog once the notice was seen", vm.uiState.value.dialog)
         assertEquals(StorageMode.LINK, library.imports.last().second)
     }
@@ -93,14 +93,14 @@ class LibraryViewModelTest {
         val settings = notAsked()
         val vm = vm(settings)
         backgroundScope.launch { vm.uiState.collect {} }
-        vm.onFilePicked("content://docs/a")
+        vm.onFilesPicked(listOf("content://docs/a"))
         val ask = vm.uiState.value.dialog as LibraryDialog.AskLookup
         assertTrue(lookup.asked.isEmpty()) // nothing is sent before the reader agrees
         vm.onLookupAnswer(ask, allow = true)
         assertTrue(settings.state.value.onlineLookup)
         assertEquals(listOf("a"), lookup.asked)
         assertEquals("Ling", library.books.value.single().author)
-        vm.onFilePicked("content://docs/b")
+        vm.onFilesPicked(listOf("content://docs/b"))
         assertNull("asked only once", vm.uiState.value.dialog)
     }
 
@@ -109,9 +109,9 @@ class LibraryViewModelTest {
         val settings = notAsked()
         val vm = vm(settings)
         backgroundScope.launch { vm.uiState.collect {} }
-        vm.onFilePicked("content://docs/a")
+        vm.onFilesPicked(listOf("content://docs/a"))
         vm.onLookupAnswer(vm.uiState.value.dialog as LibraryDialog.AskLookup, allow = false)
-        vm.onFilePicked("content://docs/b")
+        vm.onFilesPicked(listOf("content://docs/b"))
         assertNull(vm.uiState.value.dialog)
         assertTrue(lookup.asked.isEmpty())
     }
@@ -121,7 +121,7 @@ class LibraryViewModelTest {
         val settings = seen(ask = true)
         val vm = vm(settings)
         backgroundScope.launch { vm.uiState.collect {} }
-        vm.onFilePicked("content://docs/a")
+        vm.onFilesPicked(listOf("content://docs/a"))
         val dialog = vm.uiState.value.dialog as LibraryDialog.ChooseStorage
         vm.onStorageChosen(dialog, StorageMode.LINK)
         assertEquals(StorageMode.COPY, settings.state.value.storageMode)
@@ -143,7 +143,7 @@ class LibraryViewModelTest {
             { uri -> if (library.imports.size == 1) ImportResult.LinkNotPossible else ImportResult.Imported(book(uri)) }
         val vm = vm(seen(StorageMode.LINK))
         backgroundScope.launch { vm.uiState.collect {} }
-        vm.onFilePicked("content://docs/a")
+        vm.onFilesPicked(listOf("content://docs/a"))
         val dialog = vm.uiState.value.dialog as LibraryDialog.LinkNotPossible
         vm.onCopyInstead(dialog.request)
         assertEquals(StorageMode.COPY, library.imports.last().second)
@@ -155,13 +155,13 @@ class LibraryViewModelTest {
         val vm = vm(seen())
         backgroundScope.launch { vm.uiState.collect {} }
         vm.messages.test {
-            vm.onFilePicked("content://docs/physics")
+            vm.onFilesPicked(listOf("content://docs/physics"))
             assertEquals(LibraryMessage.Imported("Book physics"), awaitItem())
             library.nextResult = { ImportResult.NotABook }
-            vm.onFilePicked("content://docs/notes")
+            vm.onFilesPicked(listOf("content://docs/notes"))
             assertEquals(LibraryMessage.NotABook, awaitItem())
             library.nextResult = { ImportResult.NotEnoughSpace(99) }
-            vm.onFilePicked("content://docs/huge")
+            vm.onFilesPicked(listOf("content://docs/huge"))
             assertEquals(LibraryMessage.NotEnoughSpace(99), awaitItem())
         }
     }
