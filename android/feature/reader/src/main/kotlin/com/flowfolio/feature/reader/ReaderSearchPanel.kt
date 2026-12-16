@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.flowfolio.core.designsystem.FlowFolio
 import com.flowfolio.core.designsystem.FlowFolioChip
+import com.flowfolio.core.designsystem.FlowFolioGhostButton
 import com.flowfolio.core.designsystem.FlowFolioGlyph
 import com.flowfolio.core.designsystem.FlowFolioType
 import com.flowfolio.core.designsystem.Glyph
@@ -62,7 +64,10 @@ import com.flowfolio.core.designsystem.rememberSearchKeyboard
 /**
  * In-book search (`.rpanel` search, ADR-0052): "Search in this book" and Esc to close; the field with the number of
  * matches inside it; Whole book or This chapter, and Match case; then the matches by chapter, each with its page and
- * a line around it, the match on the accent. Tapping one jumps there and highlights it.
+ * a line around it, the match on the accent. Tapping one jumps there and highlights it. While the search is still
+ * reading the book ([progress] not null) it says so, with the matches found so far, rather than "No matches"; it
+ * stops when the panel closes ([onClosed]) and runs again when it opens ([onOpened]). A search stops at a batch of
+ * matches ([more]): the count reads "50+ matches" and "Continue searching" ([onMore]) ends the list.
  */
 @Suppress("LongMethod", "LongParameterList") // the field, the scope chips and the grouped results
 @Composable
@@ -75,11 +80,20 @@ internal fun ReaderSearchPanel(
     page: Int,
     matchCase: Boolean,
     onMatchCase: (Boolean) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    progress: Float? = null,
+    onOpened: () -> Unit = {},
+    onClosed: () -> Unit = {},
+    more: Boolean = false,
+    onMore: () -> Unit = {}
 ) {
     val p = FlowFolio.palette
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    DisposableEffect(Unit) {
+        onOpened()
+        onDispose(onClosed)
+    }
     var chapterOnly by rememberSaveable { mutableStateOf(false) }
     val here = PageLookup.chapterTitleAt(navigation.outline, page)
     val shown = if (chapterOnly) {
@@ -89,7 +103,8 @@ internal fun ReaderSearchPanel(
     } else {
         hits
     }
-    var current by remember(hits) { mutableIntStateOf(-1) }
+    // No count while a search has found nothing yet: "0 matches" would say what only the end of the search can.
+    val counted = query.trim().length >= MIN_CHARS && (progress == null || shown.isNotEmpty())
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -102,7 +117,8 @@ internal fun ReaderSearchPanel(
         SearchField(
             query,
             onQuery,
-            count = if (query.trim().length >= MIN_CHARS) shown.size else null,
+            count = if (counted) shown.size else null,
+            more = more,
             onClose = onClose,
             modifier = Modifier.focusRequester(focus)
         )
@@ -117,42 +133,66 @@ internal fun ReaderSearchPanel(
         when {
             query.isBlank() -> Unit
 
-            query.trim().length < MIN_CHARS -> Note(R.string.reader_search_min)
+            query.trim().length < MIN_CHARS -> Note(stringResource(R.string.reader_search_min))
 
-            shown.isEmpty() -> Note(R.string.reader_search_empty)
+            shown.isEmpty() && progress != null -> Searching(progress)
 
-            else -> {
-                val groups = shown.withIndex().groupBy { it.value.chapter.orEmpty() }
-                LazyColumn(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                    groups.forEach { (chapter, entries) ->
-                        item(key = "chapter-$chapter-${entries.first().index}") {
-                            Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 4.dp)) {
-                                Text(
-                                    chapter.ifEmpty { stringResource(R.string.reader_search_no_chapter) }.uppercase(),
-                                    style = FlowFolioType.eyebrow.copy(color = p.ink3),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text("${entries.size}", style = FlowFolioType.eyebrow.copy(color = p.ink3))
-                            }
-                        }
-                        items(entries.size, key = { "hit-${entries[it].index}" }) { i ->
-                            val (index, hit) = entries[i]
-                            SearchResultRow(
-                                hit,
-                                PageLookup.labelOf(hit.page, navigation.labels),
-                                index == current,
-                                matchCase
-                            ) {
-                                current = index
-                                onJump(hit)
-                            }
-                        }
-                    }
+            shown.isEmpty() -> {
+                Note(stringResource(R.string.reader_search_empty))
+                if (more) ContinueSearching(onMore)
+            }
+
+            else -> Results(shown, navigation, matchCase, onJump) {
+                // The end of the list says the search is still reading, or offers the next batch where it stopped.
+                when {
+                    progress != null -> Searching(progress)
+                    more -> ContinueSearching(onMore)
                 }
             }
         }
+    }
+}
+
+/** The matches by chapter, each with its page and a line around it; [end] closes the list. */
+@Composable
+private fun Results(
+    shown: List<SearchHit>,
+    navigation: BookNavigation,
+    matchCase: Boolean,
+    onJump: (SearchHit) -> Unit,
+    end: @Composable () -> Unit
+) {
+    val p = FlowFolio.palette
+    var current by remember(shown) { mutableIntStateOf(-1) }
+    val groups = shown.withIndex().groupBy { it.value.chapter.orEmpty() }
+    LazyColumn(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        groups.forEach { (chapter, entries) ->
+            item(key = "chapter-$chapter-${entries.first().index}") {
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 4.dp)) {
+                    Text(
+                        chapter.ifEmpty { stringResource(R.string.reader_search_no_chapter) }.uppercase(),
+                        style = FlowFolioType.eyebrow.copy(color = p.ink3),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("${entries.size}", style = FlowFolioType.eyebrow.copy(color = p.ink3))
+                }
+            }
+            items(entries.size, key = { "hit-${entries[it].index}" }) { i ->
+                val (index, hit) = entries[i]
+                SearchResultRow(
+                    hit,
+                    PageLookup.labelOf(hit.page, navigation.labels),
+                    index == current,
+                    matchCase
+                ) {
+                    current = index
+                    onJump(hit)
+                }
+            }
+        }
+        item(key = "end") { end() }
     }
 }
 
@@ -162,6 +202,7 @@ private fun SearchField(
     query: String,
     onQuery: (String) -> Unit,
     count: Int?,
+    more: Boolean,
     onClose: () -> Unit,
     modifier: Modifier
 ) {
@@ -211,7 +252,11 @@ private fun SearchField(
         )
         count?.let {
             Text(
-                pluralStringResource(R.plurals.reader_search_count, it, it),
+                pluralStringResource(
+                    if (more) R.plurals.reader_search_count_more else R.plurals.reader_search_count,
+                    it,
+                    it
+                ),
                 style = FlowFolioType.rowDetail.copy(fontSize = 11.5.sp, color = p.ink3),
                 maxLines = 1
             )
@@ -226,10 +271,23 @@ private val FieldText = FlowFolioType.body.copy(
     lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
 )
 
+/** "Continue searching": the next batch of matches, from where the search stopped. */
 @Composable
-private fun Note(text: Int) {
+private fun ContinueSearching(onMore: () -> Unit) = FlowFolioGhostButton(
+    text = stringResource(R.string.reader_search_continue),
+    onClick = onMore,
+    modifier = Modifier.padding(top = 14.dp)
+)
+
+/** "Searching… 40%": the search is still reading the book. */
+@Composable
+private fun Searching(progress: Float) =
+    Note(stringResource(R.string.reader_search_running, (progress * PERCENT).toInt().coerceIn(0, PERCENT)))
+
+@Composable
+private fun Note(text: String) {
     Text(
-        stringResource(text),
+        text,
         style = FlowFolioType.body.copy(color = FlowFolio.palette.ink2),
         modifier = Modifier.padding(top = 14.dp, start = 4.dp)
     )
@@ -283,3 +341,4 @@ private fun highlightMatch(
 
 private val FIELD_HEIGHT = 46.dp
 private const val MIN_CHARS = 2
+private const val PERCENT = 100

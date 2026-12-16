@@ -81,19 +81,17 @@ private class FixedPageRenderer(private val context: Context, private val archiv
     private fun serve(request: WebResourceRequest): WebResourceResponse {
         val url = request.url
         val path = url.path.orEmpty().removePrefix("/")
-        val bytes = if (url.host == IslandRenderer.HOST) {
-            archive.read(path)
-        } else {
-            null
-                ?: return WebResourceResponse(
-                    "text/plain",
-                    "utf-8",
-                    FORBIDDEN,
-                    "Blocked",
-                    emptyMap(),
-                    ByteArrayInputStream(ByteArray(0))
-                )
-        }
+        // A file the book lacks (a missing image or font) is refused like a request outside the book; passing null
+        // on to ByteArrayInputStream would throw inside the WebView's request handler.
+        val bytes = (if (url.host == IslandRenderer.HOST) archive.read(path) else null)
+            ?: return WebResourceResponse(
+                "text/plain",
+                "utf-8",
+                FORBIDDEN,
+                "Blocked",
+                emptyMap(),
+                ByteArrayInputStream(ByteArray(0))
+            )
         return WebResourceResponse(IslandRenderer.mimeOf(path), "utf-8", ByteArrayInputStream(bytes))
     }
 

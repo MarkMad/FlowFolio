@@ -22,6 +22,22 @@ internal object PageLookup {
     }
 
     /**
+     * Index of the contents entry for chapter [input] (digits, as typed in the contents' chapter search), or null. An
+     * entry whose title's first number is it wins ("Chapter 1000 Ships" over "Chapter 12 - 1000 Ships" for 1000);
+     * otherwise the first title with it as a number of its own (not inside 10600), as some titles number further in.
+     */
+    fun chapterNumbered(outline: List<OutlineEntry>, input: String): Int? {
+        val number = input.trim().trimStart('0').ifEmpty { input.trim() }
+        if (number.isEmpty() || !number.all(Char::isDigit)) return null
+        val own = Regex("(?<!\\d)0*$number(?!\\d)")
+        return outline.indexOfFirst { NUMBER.find(it.title)?.value?.trimStart('0')?.ifEmpty { "0" } == number }
+            .takeIf { it >= 0 }
+            ?: outline.indexOfFirst { own.containsMatchIn(it.title) }.takeIf { it >= 0 }
+    }
+
+    private val NUMBER = Regex("\\d+")
+
+    /**
      * Index of the outline entry the page belongs to: the one starting closest before or on it (the later entry on a
      * tie, so a section beats its chapter), or -1. Going by page rather than list order matters because outlines are
      * not always sorted (OpenStax ends with a bookmark to page 1 named after the file).

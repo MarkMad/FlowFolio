@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.flowfolio.core.designsystem.FlowFolio
@@ -42,7 +43,8 @@ import com.flowfolio.core.model.OutlineEntry
 
 /**
  * The book's table of contents; the current chapter is highlighted and scrolled into view. Go to page ([onGoTo]) sits
- * at the panel's top right (owner, M3T1).
+ * at the panel's top right (owner, M3T1). A long contents (web-novel compilations run to thousands of chapters) has a
+ * chapter-number field above the list: the list scrolls to the chapter as it is typed, and Go opens it.
  */
 @Composable
 internal fun ContentsList(
@@ -84,6 +86,9 @@ internal fun ContentsList(
     val current = PageLookup.chapterAt(outline, currentPage)
     val first = (current - CONTEXT_ROWS).coerceAtLeast(0)
     val list = rememberLazyListState(initialFirstVisibleItemIndex = first)
+    if (outline.size >= FIND_MIN_ENTRIES) {
+        ChapterFind(outline, onPick) { list.scrollToItem(it) }
+    }
     // The rows on show when the panel opens pour in from the top, one after another.
     ScreenEntrance(holdForLandings = false) {
         LazyColumn(state = list, modifier = Modifier.testTag(ReaderTestTags.CONTENTS_LIST)) {
@@ -139,6 +144,35 @@ private fun ContentsRow(
     }
 }
 
+/** The contents' chapter-number field: [scrollTo] the entry as the number is typed, [onPick] its page on Go. */
+@Composable
+private fun ChapterFind(outline: List<OutlineEntry>, onPick: (Int) -> Unit, scrollTo: suspend (Int) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val match = remember(outline, text) { PageLookup.chapterNumbered(outline, text) }
+    LaunchedEffect(match) { match?.let { scrollTo(it) } }
+    val missing = text.isNotBlank() && match == null
+    OutlinedTextField(
+        value = text,
+        onValueChange = { typed -> text = typed.filter(Char::isDigit).take(MAX_CHAPTER_DIGITS) },
+        singleLine = true,
+        isError = missing,
+        label = { Text(stringResource(R.string.reader_contents_find_label)) },
+        supportingText = if (missing) {
+            { Text(stringResource(R.string.reader_contents_find_none, text)) }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = {
+            match?.let { outline[it].pageIndex }?.takeIf { it >= 0 }?.let(onPick)
+        }),
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = 4.dp)
+            .fillMaxWidth()
+            .testTag(ReaderTestTags.CONTENTS_FIND)
+    )
+}
+
 /** Go to a page by its printed number (e.g. "214", "xiv") or its position in the file. */
 @Composable
 internal fun GoToForm(labels: List<String?>, pageCount: Int, onGo: (Int) -> Unit, onCancel: () -> Unit) {
@@ -191,6 +225,10 @@ internal fun GoToForm(labels: List<String?>, pageCount: Int, onGo: (Int) -> Unit
 private val INDENT = 20.dp
 private const val MAX_INDENT_LEVELS = 4
 private const val CONTEXT_ROWS = 3
+
+/** Contents this long get the chapter-number field; shorter ones are quicker to scroll. */
+private const val FIND_MIN_ENTRIES = 30
+private const val MAX_CHAPTER_DIGITS = 6
 
 /** PDFs can carry any address, so web links are confirmed before leaving the book. */
 @Composable

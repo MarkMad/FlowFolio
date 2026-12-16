@@ -60,7 +60,9 @@ import java.io.FileNotFoundException
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -216,6 +218,7 @@ class ReaderViewModel @Inject constructor(
             saved[KEY_LOCATOR] = value?.encode()
         }
     private var layoutJob: Job? = null
+    private var nearJob: Job? = null
 
     /** An EPUB's saved page when it has no locator yet, used by its first layout. */
     private var startPage: Int? = null
@@ -428,6 +431,8 @@ class ReaderViewModel @Inject constructor(
         stopNarration()
         layoutJob?.cancel()
         planJob?.cancel()
+        nearJob?.cancel()
+        nearJob = null
         bookJobs.forEach { it.cancel() }
         bookJobs.clear()
         thumbnails?.clear()
@@ -682,9 +687,11 @@ class ReaderViewModel @Inject constructor(
         if (pageChanged && _narrating.value && narrator != null) readPage(anchorPage)
     }
 
-    /** In-book search (Phase 6 M1): the hits for the query typed so far. */
-    private val _searchResults = MutableStateFlow<List<SearchHit>>(emptyList())
-    internal val searchResults: StateFlow<List<SearchHit>> = _searchResults.asStateFlow()
+    /** In-book search (Phase 6 M1): the hits for the query typed so far, and how far the search has got. */
+    private val searchRun = SearchRun(viewModelScope, debounceMs = SEARCH_DEBOUNCE_MS)
+    internal val searchResults: StateFlow<List<SearchHit>> = searchRun.hits
+    internal val searchProgress: StateFlow<Float?> = searchRun.progress
+    internal val searchMore: StateFlow<Boolean> = searchRun.more
 
     /** The query as typed, kept so re-opening the search panel restores the last search (owner, 2026-11-07). */
     private val _searchQuery = MutableStateFlow("")
@@ -693,8 +700,6 @@ class ReaderViewModel @Inject constructor(
     /** The transient highlight marking the search hit the reader last jumped to; null when search is idle. */
     private val _searchHighlight = MutableStateFlow<Annotation?>(null)
     internal val searchHighlight: StateFlow<Annotation?> = _searchHighlight.asStateFlow()
-
-    private var searchJob: Job? = null
 
     /** "Match case" in the search panel (ADR-0052). */
     private val _searchMatchCase = MutableStateFlow(false)
@@ -708,80 +713,109 @@ class ReaderViewModel @Inject constructor(
 
     /** Searches the open book for [query] in the current view (reflowed text or the PDF's page text). */
     internal fun search(query: String, force: Boolean = false) {
-        searchJob?.cancel()
         if (query != _searchQuery.value || force) {
             _searchQuery.value = query
             _searchHighlight.value = null // a different query invalidates the last jump's highlight
         }
         val q = query.trim()
-        searchJob = viewModelScope.launch(Dispatchers.Default) {
-            // Nothing for one letter, and a short wait while typing (ADR-0052: "p" matched half the book).
-            if (q.length < SEARCH_MIN_CHARS) {
-                _searchResults.value = emptyList()
-                return@launch
-            }
-            delay(SEARCH_DEBOUNCE_MS)
-            _searchResults.value = doSearch(q).take(SEARCH_CAP)
+        // Nothing for one letter, and a short wait while typing (ADR-0052: "p" matched half the book).
+        when {
+            q.length < SEARCH_MIN_CHARS -> searchRun.clear()
+            epub != null -> searchRun.start(epubSearch(q, SearchFrom(), emptyList()))
+            else -> searchRun.start(pdfSearch(q, SearchFrom(), emptyList()))
         }
     }
 
-    private suspend fun doSearch(query: String): List<SearchHit> {
+    /** "Continue searching": the next batch of matches after the last. */
+    internal fun continueSearch() = searchRun.continueSearch()
+
+    /** The search panel opened: a search it stopped on closing runs again. */
+    internal fun resumeSearch() = searchRun.resume()
+
+    /** The search panel closed: a search still reading the book stops, rather than keep the processor busy. */
+    internal fun pauseSearch() = searchRun.pause()
+
+    /** The reflowed text's search from [from], after the earlier batches' [before] matches. */
+    private fun epubSearch(query: String, from: SearchFrom, before: List<SearchHit>): SearchWork = { report ->
         val session = epub
-        val hits = if (session != null) searchEpub(session, query) else searchPdf(query)
+        val (found, next) = if (session != null) {
+            searchEpub(session, query, report, from, before)
+        } else {
+            SearchBatch(emptyList(), null)
+        }
+        val all = before + found
         // While Dynamic Flow is still preparing, chapters not yet converted have no text: the PDF's own text layer
         // answers instead of "No matches" (ADR-0052). Its pages are PDF pages, which the PDF view opens at.
         val preparing = flow.value.status.let { it is FlowStatus.Converting || it == FlowStatus.Queued }
-        return if (hits.isEmpty() && session != null && preparing) searchPdf(query) else hits
+        if (all.isEmpty() && preparing) {
+            pdfSearch(query, SearchFrom(), emptyList())(report)
+        } else {
+            SearchResult(all, next?.let { epubSearch(query, it, all) })
+        }
     }
 
-    private suspend fun searchEpub(session: EpubSession, query: String): List<SearchHit> {
-        val hits = ArrayList<SearchHit>()
-        for (chapter in 0 until session.chapterCount) {
-            val (text, offsets) = session.chapterText(chapter)
-            if (text.isEmpty()) continue
-            for (range in findMatches(text, query, _searchMatchCase.value)) {
-                val start = offsets[range.first]
-                // The end is exclusive, like a PDF match's: the last matched character's offset, plus one.
-                val end = offsets[range.last] + 1
-                val locator = Locator(chapter, start)
-                val page = session.pageOf(locator)
-                hits += SearchHit(
-                    page,
-                    locator.encode(),
-                    start,
-                    end,
-                    text.substring(range),
-                    snippet(text, range, offsets),
-                    labelFor(page)
-                )
-                if (hits.size >= SEARCH_HARD_CAP) return hits
-            }
-        }
-        return hits
+    /** The PDF's search from [from], after the earlier batches' [before] matches. */
+    private fun pdfSearch(query: String, from: SearchFrom, before: List<SearchHit>): SearchWork = { report ->
+        val (found, next) = searchPdf(query, report, from, before)
+        val all = before + found
+        SearchResult(all, next?.let { pdfSearch(query, it, all) })
     }
 
-    @Suppress("NestedBlockDepth")
-    private suspend fun searchPdf(query: String): List<SearchHit> {
-        val doc = document
-        val hits = ArrayList<SearchHit>()
-        if (doc != null) {
-            outer@ for (page in 0 until doc.pageCount) {
-                val pageText = runCatching { doc.pageText(page) }.getOrNull() ?: continue
-                for (range in findMatches(pageText.text, query, _searchMatchCase.value)) {
-                    hits += SearchHit(
-                        page,
-                        null,
-                        range.first,
-                        range.last + 1,
-                        pageText.text.substring(range),
-                        snippet(pageText.text, range),
-                        labelFor(page)
-                    )
-                    if (hits.size >= SEARCH_HARD_CAP) break@outer
-                }
-            }
+    /** A batch of matches in the reflowed text from [from] (see [searchBatch]). */
+    private suspend fun searchEpub(
+        session: EpubSession,
+        query: String,
+        report: SearchReport,
+        from: SearchFrom,
+        before: List<SearchHit>
+    ): SearchBatch = searchBatch(
+        session.chapterCount,
+        from,
+        SEARCH_CAP,
+        SearchProgress(session.chapterCount, report),
+        before,
+        textOf = { chapter ->
+            // A search typed over stops here: a big book is parsed again chapter by chapter (ADR-0061).
+            currentCoroutineContext().ensureActive()
+            session.chapterText(chapter).takeIf { it.first.isNotEmpty() }
+        },
+        matches = { (text, _) -> findMatches(text, query, _searchMatchCase.value) }
+    ) { chapter, (text, offsets), range ->
+        val start = offsets[range.first]
+        // The end is exclusive, like a PDF match's: the last matched character's offset, plus one.
+        val end = offsets[range.last] + 1
+        val locator = Locator(chapter, start)
+        val page = session.pageOf(locator)
+        SearchHit(page, locator.encode(), start, end, text.substring(range), snippet(text, range), labelFor(page))
+    }
+
+    /** A batch of matches in the PDF's text from [from] (see [searchBatch]). */
+    private suspend fun searchPdf(
+        query: String,
+        report: SearchReport,
+        from: SearchFrom,
+        before: List<SearchHit>
+    ): SearchBatch {
+        val doc = document ?: return SearchBatch(emptyList(), null)
+        return searchBatch(
+            doc.pageCount,
+            from,
+            SEARCH_CAP,
+            SearchProgress(doc.pageCount, report),
+            before,
+            textOf = { page -> runCatching { doc.pageText(page).text }.getOrNull() },
+            matches = { text -> findMatches(text, query, _searchMatchCase.value) }
+        ) { page, text, range ->
+            SearchHit(
+                page,
+                null,
+                range.first,
+                range.last + 1,
+                text.substring(range),
+                snippet(text, range),
+                labelFor(page)
+            )
         }
-        return hits
     }
 
     /** The section (else chapter) a page is in, for a result's label. */
@@ -1540,6 +1574,29 @@ class ReaderViewModel @Inject constructor(
         cache?.request(keys, newBudgetBytes = minOf(keys.sumOf { it.size.argbBytes }, MAX_CACHE_BYTES))
         if (pendingLayout == null) nextIslandWork()
         viewModelScope.launch { loadEpubLinks(session, pages) }
+        if (pendingLayout == null) layOutNear(session, pages)
+    }
+
+    /**
+     * A big book lays out the chapters about to be shown as the reader reaches them (ADR-0061); its page numbers
+     * settle as it goes, so the reader's place is kept by its locator.
+     *
+     * The layout centres on [anchorPage], the page being shown: [locator] still holds the place before a jump here,
+     * since [saveProgress] runs after [replan]. Once laid out, the place is read back from [locator], which by then
+     * follows every page shown while the layout ran.
+     */
+    private fun layOutNear(session: EpubSession, pages: List<Int>) {
+        if (nearJob?.isActive == true || !session.needsLayout(pages)) return
+        nearJob = viewModelScope.launch {
+            if (!session.layOutNear(pages, session.locatorOf(anchorPage)) || epub !== session) return@launch
+            anchorPage = session.pageOf(locator ?: session.locatorOf(anchorPage))
+            _layoutRevision.update { it + 1 }
+            _navigation.value = session.navigation()
+            publishReady()
+            // This job is done: let replan's own layOutNear lay out pages shown while it ran, rather than be refused.
+            nearJob = null
+            replan()
+        }
     }
 
     /** An EPUB's links for [pages], found in the current layout; a new layout drops the old ones. */
@@ -1718,9 +1775,8 @@ class ReaderViewModel @Inject constructor(
         private const val KEY_ANCHOR = "anchorPage"
         private const val KEY_LOCATOR = "locator"
 
-        /** In-book search (Phase 6 M1): results shown, and a hard stop before a huge book is searched in full. */
+        /** In-book search (Phase 6 M1): the matches found in one go; "Continue searching" finds the next batch. */
         private const val SEARCH_CAP = 50
-        private const val SEARCH_HARD_CAP = 500
 
         /** The id of the transient highlight marking a search hit; persisted highlights start at 1. */
         private const val SEARCH_ANNOTATION_ID = -1L

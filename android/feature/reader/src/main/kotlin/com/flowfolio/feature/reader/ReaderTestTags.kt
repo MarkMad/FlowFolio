@@ -18,6 +18,7 @@ object ReaderTestTags {
     const val TITLE = "reader_title"
     const val CONTENTS = "reader_contents"
     const val CONTENTS_LIST = "reader_contents_list"
+    const val CONTENTS_FIND = "reader_contents_find"
     const val GO_TO = "reader_go_to"
     const val GO_TO_FIELD = "reader_go_to_field"
     const val ZOOM = "reader_zoom"

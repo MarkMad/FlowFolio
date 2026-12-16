@@ -31,30 +31,17 @@ internal fun findMatches(text: String, query: String, matchCase: Boolean = false
 }
 
 /**
- * A short excerpt of [text] around [range], newlines flattened, ellipses where it was cut. With [offsets] (an EPUB
- * chapter's), a space goes wherever two blocks meet with nothing between them, so "Brief ContentsTitle Page" reads
+ * A short excerpt of [text] around [range], newlines flattened, ellipses where it was cut. An EPUB chapter's search
+ * text parts its blocks with a newline (`ReflowBook.chapterText`), so "Brief Contents" and "Title Page" read
  * "Brief Contents Title Page" (ADR-0052).
  */
-internal fun snippet(text: String, range: IntRange, offsets: IntArray? = null, radius: Int = SNIPPET_RADIUS): String {
+internal fun snippet(text: String, range: IntRange, radius: Int = SNIPPET_RADIUS): String {
     val start = (range.first - radius).coerceAtLeast(0)
     val end = (range.last + radius + 1).coerceAtMost(text.length)
-    val raw = buildString {
-        for (i in start until end) {
-            val c = text[i]
-            if (blocksMeet(text, offsets, i, start)) append(' ')
-            append(if (c == '\n') ' ' else c)
-        }
-    }.trim()
+    val raw = text.substring(start, end).replace('\n', ' ').trim()
     val prefix = if (start > 0) "…" else ""
     val suffix = if (end < text.length) "…" else ""
     return prefix + raw + suffix
 }
 
 private const val SNIPPET_RADIUS = 60
-
-/** Whether two blocks meet at [i] with no space between them: the chapter offsets jump there. */
-private fun blocksMeet(text: String, offsets: IntArray?, i: Int, start: Int): Boolean {
-    if (offsets == null || i <= start || i >= offsets.size) return false
-    val jump = offsets[i] - offsets[i - 1] > 1
-    return jump && !text[i].isWhitespace() && !text[i - 1].isWhitespace()
-}

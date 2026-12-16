@@ -7,19 +7,17 @@ import org.junit.Test
 /** In-book search snippets (ADR-0052): blocks keep a space between them, and one letter finds nothing. */
 class SearchSnippetTest {
     @Test
-    fun blocksThatMeetGetASpace() {
-        // "Brief Contents" and "Title Page" are separate blocks: their chapter offsets jump between them.
-        val text = "Brief ContentsTitle Page"
-        val offsets = IntArray(text.length) { if (it < 14) it else it + 1 }
+    fun blocksPartedByABreakReadWithASpace() {
+        val text = "Brief Contents\nTitle Page"
         val range = text.indexOf("Title")..(text.indexOf("Title") + 4)
-        assertEquals("Brief Contents Title Page", snippet(text, range, offsets))
+        assertEquals("Brief Contents Title Page", snippet(text, range))
     }
 
     @Test
-    fun textWithinOneBlockIsUntouched() {
-        val text = "the whale, the whale"
-        val offsets = IntArray(text.length) { it }
-        assertEquals("the whale, the whale", snippet(text, 4..8, offsets))
+    fun aLongTextIsCutWithEllipses() {
+        val text = "a".repeat(100) + "whale" + "b".repeat(100)
+        val at = text.indexOf("whale")
+        assertEquals("…" + "a".repeat(10) + "whale" + "b".repeat(10) + "…", snippet(text, at..at + 4, radius = 10))
     }
 
     @Test

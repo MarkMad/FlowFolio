@@ -8,6 +8,34 @@ import org.junit.Test
 class PageLookupTest {
     private val labels = listOf("Cover", "i", "ii", "1", "2", "3", null)
 
+    private val serial = listOf(
+        OutlineEntry(0, 0, "Prologue"),
+        OutlineEntry(0, 5, "Chapter 12 - 1000 Ships"),
+        OutlineEntry(0, 9, "Chapter 999: The Eve"),
+        OutlineEntry(0, 14, "Chapter 1000 The Fleet"),
+        OutlineEntry(0, 20, "Chapter 10600 Far Ahead"),
+        OutlineEntry(0, 25, "Volume 2, Chapter 45")
+    )
+
+    @Test
+    fun chapterNumberFindsTheChapterThatStartsWithIt() {
+        assertEquals(3, PageLookup.chapterNumbered(serial, "1000"))
+        assertEquals(2, PageLookup.chapterNumbered(serial, "999"))
+        assertEquals(1, PageLookup.chapterNumbered(serial, " 012 "))
+    }
+
+    @Test
+    fun chapterNumberFallsBackToANumberFurtherIn() {
+        assertEquals(5, PageLookup.chapterNumbered(serial, "45"))
+    }
+
+    @Test
+    fun chapterNumberIsNotFoundInsideALongerNumberOrInText() {
+        assertNull(PageLookup.chapterNumbered(serial, "60"))
+        assertNull(PageLookup.chapterNumbered(serial, ""))
+        assertNull(PageLookup.chapterNumbered(serial, "ten"))
+    }
+
     @Test
     fun printedLabelWinsOverPosition() {
         assertEquals(3, PageLookup.resolve("1", labels, labels.size)) // printed page 1 is the 4th page

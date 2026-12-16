@@ -5,6 +5,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+
 ### For readers
 - **The narrator uses your phone's speech engine.** Narrator Mode now reads with the engine chosen in your phone's
   text-to-speech settings, rather than always picking Google's when it is installed. "More voices" opens those
@@ -31,6 +32,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - `FlowFolioSegmented` lays its options out with `SegmentRow`: each takes its label's width plus a padding that
   shrinks evenly from 12 dp (`segmentPadding`) when they don't all fit, where the `Row` it replaces squeezed only
   the last. Where the options fit, nothing moves (the component screenshots are unchanged).
+- **Very long books open.** A web-novel compilation of thousands of chapters ran out of memory before its first page;
+  such books now open at your place in a few seconds and read normally. Their page numbers are estimates at first and
+  settle as you read.
+- **Find a chapter by number.** In a book with a long contents, Contents has a "Chapter number" field: the list
+  scrolls to the chapter as you type, and Go opens it.
+- **Search says when it is still looking.** In a long book, search shows "Searching… 40%" and the matches found so
+  far, rather than "No matches" before it has read the book. Closing the search stops it, so it no longer keeps the
+  phone busy in the background; opening search again carries on. It stops at 50 matches ("50+ matches") and
+  "Continue searching" finds the next 50 from there, so a common word no longer reads the whole book. A chapter's
+  heading and its first line no longer run together in the results ("Purnesse FamilyAs Ves" reads "Purnesse
+  Family As Ves").
 
 ### Narrator
 - `SpeechText.pageSpeech` reads a page break as a line break: where a page's last paragraph has not ended its
@@ -54,6 +66,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
   superseding ADR-0059's engine choice). `preferredEngine` and `GOOGLE_ENGINE` are gone; the manifest's
   `TTS_SERVICE` query stays, since Android 11+ needs it to see any engine.
+
+### Reader
+- EPUB chapters on demand (ADR-0061). `ReflowBook` parses chapters through `ChapterCache` (LRU, bounded at 1/32 of the
+  heap in characters, one parse per chapter at a time). A *big* book (spine XHTML over 8 MB) is not parsed or laid out
+  whole: it opens at the reader's chapter, `layOutRest` does nothing, `ReaderViewModel` lays out the chapters about to
+  be shown through `EpubSession.layOutNear`, and chapters more than two away keep their pages' places without their
+  text layouts. Ordinary books are parsed whole at open, as before, and never let a chapter go. Chapters just laid
+  out for the pages about to be shown are kept however far from the reader. Search and `FlowCarrier` read a big
+  book's chapters aside (`ReflowBook.chapterAside`), so they leave the cache as it was; a converted PDF's page
+  markers and a link's anchor are placed in their chapter when asked for, not at its start. The near-chapter layout
+  is cancelled with the book, a search typed over stops between chapters, and printed page numbers in a chapter not
+  parsed are spread over it rather than all reading as its last.
+- Island ids are numbered per chapter (`chapter × 65,536 + n`), so they no longer depend on parse order;
+  `IslandStore.VERSION` is 3, so every book's islands are drawn once more. `EpubIslands` indexes each chapter's
+  islands as it is parsed (`ReflowBook.onParsed`). `EpubArchive.sizeOf` gives an entry's uncompressed size.
+- A fixed-layout page asking for a file the book lacks is refused like a request outside the book; the missing file's
+  null bytes went on into `ByteArrayInputStream` inside the WebView's request handler (`FixedEpubPageSource.serve`).
+- Contents of 30 entries or more get a chapter-number field (`ChapterFind` in `NavigationPanels.kt`); the entry is
+  found by `PageLookup.chapterNumbered`: the title whose first number is the one typed, else any title with it as a
+  number of its own.
+- In-book search runs in `SearchRun`: matches are published as they are found and `searchProgress` (0–1, null when
+  idle) says a search is still reading, throttled by `SearchProgress` to new matches and each hundredth. The panel
+  pauses the search on closing and resumes it on opening (`SearchUi`); a stopped search cannot publish, since every
+  change is made back in the view model's scope. The PDF search now also stops when typed over.
+- A search finds a batch of 50 (`SEARCH_CAP`; `SEARCH_HARD_CAP`, 500 read for 50 shown, is gone): `searchBatch`
+  walks chapters or pages from a `SearchFrom` and stops at the 51st match, returning where it is, and the
+  `SearchResult`'s `next` work goes on from there (`SearchRun.continueSearch`, `more`).
+- `ReflowBook.chapterText` parts text blocks with a newline at the next block's offset: blocks whose offsets run on
+  read as one word to search and in snippets. `snippet` no longer looks for jumps in the offsets.
+
+### Tools
+- `tools/testepubs/make_test_epubs.py --large` also writes `serial-large.epub`, 7,600 chapters and 89.5 M characters,
+  for checking that huge books open (about 30 MB; not written by default).
 
 ### Build
 - Tesseract builds on Windows: `TesseractConventionPlugin` looked for `cmake`, `ninja` and `llvm-strip` without the

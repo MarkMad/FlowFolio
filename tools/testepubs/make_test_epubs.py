@@ -10,8 +10,10 @@ do not need to be committed: regenerate them when needed.
   rtl-sample.epub          Arabic text, page-progression-direction="rtl".
   hostile-*.epub           damaged and hostile books: a zip bomb, path traversal, XML entity expansion, missing
                            files, broken markup, scripts and remote resources, DRM, no container.
+  serial-large.epub        only with --large: a web-novel compilation, 7,600 short chapters and about 90 million
+                           characters (100 MB of XHTML, 40 MB zipped), for opening books too big to hold in memory.
 
-Usage:  python -I tools/testepubs/make_test_epubs.py samples/corpus/cache/epub-generated
+Usage:  python -I tools/testepubs/make_test_epubs.py [--large] samples/corpus/cache/epub-generated
 """
 
 from __future__ import annotations
@@ -304,6 +306,26 @@ def textbook(out: Path, chapters: int = 60) -> None:
     write_epub(out / "synthetic-textbook.epub", files)
 
 
+def serial(out: Path, chapters: int = 7_600, paragraphs: int = 24) -> None:
+    """A web-novel compilation: thousands of plain chapters, one file each, about 12,000 characters apiece."""
+    rng = random.Random(20261215)
+    files: dict[str, str | bytes] = {"META-INF/container.xml": CONTAINER, "OEBPS/book.css": CSS}
+    items = [("nav", "nav.xhtml", "application/xhtml+xml"), ("css", "book.css", "text/css")]
+    toc = []
+    for ch in range(1, chapters + 1):
+        name = f"chapter_{ch:05d}.xhtml"
+        body = f"<h1>Chapter {ch}</h1>" + "".join(f"<p>{paragraph(rng)}</p>" for _ in range(paragraphs))
+        files[f"OEBPS/{name}"] = xhtml(f"Chapter {ch}", body)
+        # Manifest ids must not start with "ch": opf() marks those as carrying SVG and MathML.
+        items.append((f"s{ch:05d}", name, "application/xhtml+xml"))
+        toc.append((f"Chapter {ch}", name))
+    files["OEBPS/nav.xhtml"] = nav(toc, [])
+    files["OEBPS/content.opf"] = opf(
+        "Synthetic Serial", "urn:flowfolio:synthetic-serial", items, [f"s{c:05d}" for c in range(1, chapters + 1)]
+    )
+    write_epub(out / "serial-large.epub", files)
+
+
 ARABIC = [
     "القوة",
     "تساوي",
@@ -413,11 +435,14 @@ def hostile(out: Path) -> None:
 
 
 def main() -> None:
-    out = Path(sys.argv[1] if len(sys.argv) > 1 else "samples/corpus/cache/epub-generated")
+    args = [a for a in sys.argv[1:] if a != "--large"]
+    out = Path(args[0] if args else "samples/corpus/cache/epub-generated")
     out.mkdir(parents=True, exist_ok=True)
     textbook(out)
     rtl(out)
     hostile(out)
+    if "--large" in sys.argv[1:]:
+        serial(out)
     for f in sorted(out.glob("*.epub")):
         print(f"{f.name:34} {f.stat().st_size:>10,} bytes")
 

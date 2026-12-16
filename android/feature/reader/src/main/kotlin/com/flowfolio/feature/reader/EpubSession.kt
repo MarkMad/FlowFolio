@@ -175,8 +175,9 @@ internal class EpubSession private constructor(
                 val nearest = IslandStore.nearest(islandRoot, opened.book.id, bodyPx, except = store.dir)
                 islands.prepare(bodyPx, spec.width, store, nearest)
                 val t2 = android.os.SystemClock.elapsedRealtime()
-                // The reader's chapter now, every other chapter in [finishLayout] (ADR-0041: 300 ms to the page).
-                val first = if (chapterFirst) keep?.chapter ?: 0 else -1
+                // The reader's chapter now, every other chapter in [finishLayout] (ADR-0041: 300 ms to the page). A big
+                // book is never laid out whole, not even the first time (ADR-0061).
+                val first = if (chapterFirst || book.big) keep?.chapter ?: 0 else -1
                 paginator = book.paginate(spec, density, first, islands::size, layout.spreadShift)
                 android.util.Log.i(
                     "FlowFolioLayout",
@@ -225,6 +226,29 @@ internal class EpubSession private constructor(
             // can change pages that are cached.
             if (first <= page + NEAR_PAGES) layouts++
             page
+        }
+    }
+
+    /** Some of [pages] are in a big book's chapters not laid out yet (ADR-0061); a hint, read without the lock. */
+    fun needsLayout(pages: List<Int>): Boolean = book.big && book.undrawnChapters(pages).isNotEmpty()
+
+    /**
+     * A big book's chapters of [pages] that are not laid out (ADR-0061), laid out now; chapters far from [center] let
+     * their text layouts go. Page numbers can move, so the caller finds its place again by locator. Returns whether
+     * anything was laid out.
+     */
+    suspend fun layOutNear(pages: List<Int>, center: Locator): Boolean {
+        val (p, generation, missing) = lock.withLock { Triple(paginator, book.generation, book.undrawnChapters(pages)) }
+        if (p == null || missing.isEmpty()) return false
+        // Laid out off the main thread, put in on it (as finishLayout does): page numbers change only where the
+        // reader reads them, so a place saved meanwhile is read in one numbering.
+        val laidOut = withContext(Dispatchers.Default) { book.layOutChapters(missing, p) }
+        return lock.withLock {
+            if (book.generation != generation) return@withLock false
+            book.applyNear(laidOut, center.chapter)
+            measureBands()
+            layouts++
+            true
         }
     }
 
