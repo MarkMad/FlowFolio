@@ -9,7 +9,14 @@ the decision log) is in `docs/project-history.md`. Keep this file short: put his
 The project is complete (owner sign-off 2026-11-12, `docs/plans/project-signoff.md`); work is maintenance: tweaks
 and fixes in batches, each released through the workflow. Latest release: **0.7.0-beta.8 (build 700008)**.
 In flight: the narrator on the phone's default engine (ADR-0060, proposed, PR #34) and big EPUBs (ADR-0061,
-proposed), on branch `feat/big-epubs`.
+proposed).
+
+**Branches (2026-12-16).** This checkout is the fork `MarkMad/FlowFolio` (remote `fork`), which has diverged from
+upstream `mgmourad/FlowFolio` (remote `origin`) and is not meant to be merged back whole. The fork's `main` is the
+build line: work goes on a feature branch, is merged into `main` and pushed to `fork`, and the phone's build comes
+from `main`. Its in-app update check reads the fork's releases. Anything meant for upstream starts on a new branch
+from `origin/main` and carries only that change; never open an upstream PR from a fork branch, and never push fork
+branches to `origin`.
 
 ## Product direction (owner, 2026-10-16)
 
