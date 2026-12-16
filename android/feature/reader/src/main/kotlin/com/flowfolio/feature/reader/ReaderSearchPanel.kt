@@ -1,5 +1,6 @@
 package com.flowfolio.feature.reader
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +41,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,13 +63,29 @@ import com.flowfolio.core.designsystem.FlowFolioType
 import com.flowfolio.core.designsystem.Glyph
 import com.flowfolio.core.designsystem.rememberSearchKeyboard
 
+/** "Esc to close", for a reader with a keyboard to press it on. */
+@Composable
+private fun EscHint() {
+    val configuration = LocalConfiguration.current
+    if (hasPhysicalKeyboard(configuration.keyboard, configuration.hardKeyboardHidden)) {
+        Text(
+            stringResource(R.string.reader_search_esc),
+            style = FlowFolioType.rowDetail.copy(color = FlowFolio.palette.ink3)
+        )
+    }
+}
+
+/** Whether there are keys to press Esc on: a keyboard is attached and not folded away. */
+internal fun hasPhysicalKeyboard(keyboard: Int, hardKeyboardHidden: Int): Boolean =
+    keyboard != Configuration.KEYBOARD_NOKEYS && hardKeyboardHidden != Configuration.HARDKEYBOARDHIDDEN_YES
+
 /**
- * In-book search (`.rpanel` search, ADR-0052): "Search in this book" and Esc to close; the field with the number of
- * matches inside it; Whole book or This chapter, and Match case; then the matches by chapter, each with its page and
- * a line around it, the match on the accent. Tapping one jumps there and highlights it. While the search is still
- * reading the book ([progress] not null) it says so, with the matches found so far, rather than "No matches"; it
- * stops when the panel closes ([onClosed]) and runs again when it opens ([onOpened]). A search stops at a batch of
- * matches ([more]): the count reads "50+ matches" and "Continue searching" ([onMore]) ends the list.
+ * In-book search (`.rpanel` search, ADR-0052): "Search in this book" (and "Esc to close" with a keyboard); the field
+ * with the number of matches inside it; Whole book or This chapter, and Match case; then the matches by chapter, each
+ * with its page and a line around it, the match on the accent. Tapping one jumps there and highlights it. While the
+ * search is still reading the book ([progress] not null) it says so, with the matches found so far, rather than
+ * "No matches"; it stops when the panel closes ([onClosed]) and runs again when it opens ([onOpened]). A search stops
+ * at a batch of matches ([more]): the count reads "50+ matches" and "Continue searching" ([onMore]) ends the list.
  */
 @Suppress("LongMethod", "LongParameterList") // the field, the scope chips and the grouped results
 @Composable
@@ -112,7 +130,7 @@ internal fun ReaderSearchPanel(
                 style = FlowFolioType.dialogTitle.copy(fontSize = 20.sp, color = p.ink),
                 modifier = Modifier.weight(1f)
             )
-            Text(stringResource(R.string.reader_search_esc), style = FlowFolioType.rowDetail.copy(color = p.ink3))
+            EscHint()
         }
         SearchField(
             query,
