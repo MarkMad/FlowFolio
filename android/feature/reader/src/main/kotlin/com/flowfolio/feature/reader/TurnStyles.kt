@@ -9,12 +9,21 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -215,6 +224,7 @@ private fun StackUnit(state: ReaderState.Ready, images: Map<Int, ImageBitmap>, u
  * as the page being read; tapping the outer thirds moves a page up or down. An EPUB's pages show only their text
  * ([ScrollBands]), so the column reads as one continuous text, as on the web.
  */
+@OptIn(ExperimentalLayoutApi::class) // the bars' insets, ignoring visibility
 @Composable
 internal fun ScrollReader(
     state: ReaderState.Ready,
@@ -245,6 +255,15 @@ internal fun ScrollReader(
         contentPadding = PaddingValues(top = edge, bottom = edge),
         modifier = Modifier
             .fillMaxSize()
+            // The text scrolls within the safe area, never under the camera or the gesture bar (owner, 2026-12-16).
+            // Ignoring visibility: the bars showing and hiding must not move the text.
+            .windowInsetsPadding(
+                WindowInsets.displayCutout
+                    // The status bar's room too: the time and battery sit there, camera or not.
+                    .union(WindowInsets.statusBarsIgnoringVisibility)
+                    .union(WindowInsets.navigationBarsIgnoringVisibility)
+                    .only(WindowInsetsSides.Vertical)
+            )
             .testTag(ReaderTestTags.PAGE)
             .sideTaps(scope, back = { list.animateScrollToItem((list.firstVisibleItemIndex - 1).coerceAtLeast(0)) }) {
                 list.animateScrollToItem(list.firstVisibleItemIndex + 1)
