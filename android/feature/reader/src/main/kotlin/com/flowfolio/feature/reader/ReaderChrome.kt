@@ -208,6 +208,8 @@ internal fun BoxScope.ReaderChrome(
             ) { bottomBar { ToolRow(actions, panel, Modifier.padding(horizontal = 18.dp).padding(bottom = 4.dp)) } }
         }
     }
+    // The system bars are away while the controls are, so the time and battery stand in for the status bar.
+    ReadingStatus(visible = !controlsVisible)
     // In Scroll the number would float over the text; the bars show the page there. Whenever the riffle bar is not
     // showing -- hidden with the rest of the chrome, or dismissed on its own -- the page number stands in for it, and
     // carries the way back from a detour with it (owner, M5 round 3).
@@ -643,12 +645,12 @@ internal fun Modifier.interceptTaps(onTap: (Offset, IntSize) -> Boolean): Modifi
 internal fun isCentre(tap: Offset, size: IntSize): Boolean = abs(tap.x - size.width / 2f) < size.width * CENTRE_ZONE / 2
 
 /** The page number in the page's own ink, softened like print, so it reads on every paper. */
-private val PageTone.folioInk: Color get() = (ink ?: PRINT_INK).copy(alpha = FOLIO_ALPHA)
+internal val PageTone.folioInk: Color get() = (ink ?: PRINT_INK).copy(alpha = FOLIO_ALPHA)
 
 private val PRINT_INK = Color(0xFF3A3A3C)
 private const val FOLIO_ALPHA = 0.72f
 
-private val PrintStyle = TextStyle(
+internal val PrintStyle = TextStyle(
     fontSize = 13.sp,
     letterSpacing = 0.3.sp,
     shadow = Shadow(color = Color.Black.copy(alpha = 0.22f), offset = Offset(0f, 1.5f), blurRadius = 6f)
@@ -658,8 +660,8 @@ private const val CENTRE_ZONE = 0.4f
 private val BAR_INSET = 14.dp
 private val BAR_VERTICAL_PADDING = 8.dp
 private val TOP_FADE_TAIL = 36.dp
-private val PAGE_MARGIN = 32.dp
-private val FOOTER_MARGIN = 14.dp
+internal val PAGE_MARGIN = 32.dp
+internal val FOOTER_MARGIN = 14.dp
 internal val TITLE_BESIDE_BACK = 600.dp
 
 /** The folded running head sits left of the page text border, ending just before the camera (owner, 2026-11-07). */

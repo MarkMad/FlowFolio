@@ -14,6 +14,7 @@ object ReaderTestTags {
     const val NOTICE = "reader_notice"
     const val ISLAND_ZOOM = "reader_island_zoom"
     const val INDICATOR = "reader_indicator"
+    const val STATUS = "reader_status"
     const val CHAPTER_TITLE = "reader_chapter_title"
     const val TITLE = "reader_title"
     const val CONTENTS = "reader_contents"

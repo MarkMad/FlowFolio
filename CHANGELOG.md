@@ -10,6 +10,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **The narrator uses your phone's speech engine.** Narrator Mode now reads with the engine chosen in your phone's
   text-to-speech settings, rather than always picking Google's when it is installed. "More voices" opens those
   settings.
+- **Time and battery while reading.** With the controls hidden, the time and the battery's charge show at the top
+  right of the page.
 - **Scrolled text stays clear of the camera.** In Scroll mode the text no longer runs under the camera at the top or
   the gesture bar at the bottom.
 - **"Esc to close" only with a keyboard.** The Search panel no longer says it on a phone with no keyboard attached.
