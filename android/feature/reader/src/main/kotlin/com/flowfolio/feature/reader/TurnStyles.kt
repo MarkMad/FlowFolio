@@ -67,7 +67,7 @@ internal fun SlideReader(
     val isNarrating by rememberUpdatedState(narrating)
     val last = state.unitCount - 1
     val sounds = LocalReaderSounds.current
-    LaunchedEffect(state.unit) { stack.follow(state.unit, last, isNarrating, sounds) }
+    LaunchedEffect(state.unit) { stack.follow(state.unit, last, isNarrating) }
     val turn = { direction: Int ->
         // The flip sounds as the page starts to slide, when there is a page to slide to (ADR-0025).
         val turning = (direction > 0 && stack.unit < last) || (direction < 0 && stack.unit > 0)
@@ -139,15 +139,9 @@ private class PageStack(start: Int) {
         unit = target
     }
 
-    suspend fun follow(target: Int, last: Int, narrating: Boolean, sounds: ReaderSounds?) {
+    suspend fun follow(target: Int, last: Int, narrating: Boolean) {
         if (target == unit) return
-        if (narrating && target == unit + 1) {
-            sounds?.turn(forward = true)
-            settle(1, last)
-        } else {
-            if (narrating && target > unit) sounds?.turn(forward = true)
-            jumpTo(target)
-        }
+        if (narrating && target == unit + 1) settle(1, last) else jumpTo(target)
     }
 
     /** Finishes a turn in [direction] (1 forward, -1 back, 0 put back); returns the unit now on top if it changed. */
@@ -234,12 +228,10 @@ internal fun ScrollReader(
     val scope = rememberCoroutineScope()
     val report by rememberUpdatedState(onUnitShown)
     val isNarrating by rememberUpdatedState(narrating)
-    val sounds = LocalReaderSounds.current
     LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex }.collect { report(it) } }
     LaunchedEffect(state.unit) {
         if (list.firstVisibleItemIndex != state.unit) {
             if (isNarrating && state.unit > list.firstVisibleItemIndex) {
-                sounds?.turn(forward = true)
                 list.animateScrollToItem(state.unit)
             } else {
                 list.scrollToItem(state.unit)

@@ -321,7 +321,7 @@ private fun rememberReaderCurlState(unit: Int): PageCurlState {
 
 /**
  * Contents, Go to page and the scrubber move the ViewModel's unit; the curl snaps to it without animating.
- * When Narrator Mode advances to the next unit, the page curls forward and plays the page turn sound.
+ * When Narrator Mode advances to the next unit, the page curls forward, without a sound ([ReaderSounds]).
  */
 @Composable
 private fun FollowJumps(curl: PageCurlState, unit: Int, narrating: Boolean) {
@@ -330,12 +330,8 @@ private fun FollowJumps(curl: PageCurlState, unit: Int, narrating: Boolean) {
         if (curl.current != unit) {
             if (isNarrating && unit == curl.current + 1) {
                 curl.next()
-                if (curl.current != unit) {
-                    curl.onTurn?.invoke(true)
-                    curl.snapTo(unit)
-                }
+                if (curl.current != unit) curl.snapTo(unit)
             } else {
-                if (isNarrating && unit > curl.current) curl.onTurn?.invoke(true)
                 curl.snapTo(unit)
             }
         }
