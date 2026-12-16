@@ -98,6 +98,8 @@ baseline profile, device tests, the desktop converter) are in `docs/project-hist
   it updates the phone in place; give each handover APK a new name.
 - On the owner's phone: check FlowFolio is the resumed activity before any adb input or dump, and stop if it is not.
   Read any setting before changing it and restore it afterwards; keep reader visits short (they add reading time).
+- Never run `adb shell monkey` on the owner's phone, not even to launch the app; it sends random input. Launch with
+  `adb shell am start -n com.flowfolio.dev/com.flowfolio.MainActivity`.
 - In Git Bash, `export MSYS_NO_PATHCONV=1` before adb commands with device paths.
 
 ## Known issues still worth knowing
