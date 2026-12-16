@@ -30,16 +30,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ### Narrator
 - `SpeechText.pageSpeech` reads a page break as a line break: where a page's last paragraph has not ended its
-  sentence, that sentence is finished from the next page's first paragraph as one utterance, unless the next page
-  opens with a chapter title or a list item, or the sentence runs on past it. `PageSpeech.overleaf` marks where the
-  next page's words begin in it, found with a marker character put in before the sentence is split. Read on, the
-  next page leaves that sentence out (`continuing`); started on, it reads it from its top. It replaces
+  sentence (a colon counts as an end), that sentence is finished from the next page's first paragraph as one
+  utterance, unless the next page opens with a title, a section heading or a list item (lettered, numbered or
+  bulleted), or the sentence runs on past it. `PageSpeech.overleaf` marks where the next page's words begin in it,
+  found with a marker character put in before the sentence is split. `PageSpeech.handover` says what the page took
+  from the next one (a hyphenated word's end, the sentence), and the next page, read on, leaves out exactly that
+  (`from`): a page prepared without the next one, as when reading on is switched on mid-page, took nothing, so the
+  next is read from its top. It replaces
   `stitchCrossPage`'s guess (the next page going on in lower case), which missed a sentence cut before a name.
   Engines that synthesize nothing ahead (ListenEasy) left up to 0.8 s before each utterance's first sound, heard in
   the middle of the sentence.
 - `ReaderViewModel.markSpoken` turns the page when a word reaches `Overleaf.reached`, and finds the rest of the
-  sentence on the next page through `carriedIn`, ahead of that page's own sentences in its `SpokenPlaces`.
-  `onNarratorPageAdvance` turns to a page once (`narratedPage`), so the next sentence's start does not turn again.
+  sentence on the next page through `carriedIn`, ahead of that page's own sentences in its `SpokenPlaces`. That turn
+  only moves the view (`showNarratedPage`, once per page): the narrator's own `onNarratorPageAdvance` at the next
+  sentence still prepares the pages ahead, so a speed or voice change after the turn keeps them queued. A page's
+  `SpokenPlaces` are kept only once its own sentences are prepared (`placesOn`).
 - `ReaderSounds` stays quiet while `narrating`, and the narrator's page turns no longer ask for a flip
   (`PageStack.follow`, `ScrollReader`, `FollowJumps`).
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,

@@ -7,7 +7,11 @@ data class SpeechSegment(val text: String, val pauseMs: Int)
  * A page's speech: its [segments], and, where its last sentence runs onto the next page, the place in them where the
  * next page's words begin ([overleaf]).
  */
-data class PageSpeech(val segments: List<SpeechSegment>, val overleaf: Overleaf? = null) {
+data class PageSpeech(
+    val segments: List<SpeechSegment>,
+    val overleaf: Overleaf? = null,
+    val handover: Handover = Handover.NONE
+) {
     /** What of [segments] is said from the next page, for finding it there: the rest of the cut sentence. */
     fun overleafTexts(): List<String> {
         val at = overleaf ?: return emptyList()
@@ -19,6 +23,16 @@ data class PageSpeech(val segments: List<SpeechSegment>, val overleaf: Overleaf?
 data class Overleaf(val segment: Int, val char: Int) {
     /** Whether the voice, at character [start] of segment [index], has reached the next page's words. */
     fun reached(index: Int, start: Int): Boolean = index > segment || (index == segment && start >= char)
+}
+
+/**
+ * What a page's speech took from the top of the next page, so that page, read on, leaves it out: the end of a [word]
+ * hyphenated across the break, and the rest of a [sentence] the break cut.
+ */
+data class Handover(val word: Boolean, val sentence: Boolean) {
+    companion object {
+        val NONE = Handover(word = false, sentence = false)
+    }
 }
 
 internal enum class BlockKind {
@@ -68,22 +82,23 @@ object SpeechText {
     /**
      * [pageRaw]'s speech for reading on from page to page, where a page break is no more than a line break: a
      * sentence the break cuts is said whole, as one utterance, by the page it starts on ([PageSpeech.overleaf] marks
-     * where the next page's words begin in it), and the page it ends on starts after it. [continuing] when narration
-     * reads on from [previousPageRaw], which then said the start of this page; otherwise it starts here, and a word
-     * hyphenated across the break above is said whole ([startingOn]). A word hyphenated across the break below is
-     * said whole on this page.
+     * where the next page's words begin in it), and the page it ends on starts after it. [from] is what the page
+     * before took from this one ([PageSpeech.handover]) when narration reads on from it: that is left out here. Without
+     * it narration starts here, and a word hyphenated across the break above is said whole ([startingOn]). A word
+     * hyphenated across the break below is said whole on this page.
      */
-    fun pageSpeech(pageRaw: String, previousPageRaw: String?, nextPageRaw: String?, continuing: Boolean): PageSpeech {
-        val own = if (continuing) {
+    fun pageSpeech(pageRaw: String, previousPageRaw: String?, nextPageRaw: String?, from: Handover?): PageSpeech {
+        val own = if (from?.word == true) {
             stitchWord(previousPageRaw.orEmpty(), pageRaw).second ?: pageRaw
         } else {
             startingOn(pageRaw, previousPageRaw)
         }
         val (text, next) = stitchWord(own, nextPageRaw)
-        val cameIn = continuing && previousPageRaw != null &&
-            crossing(stitchWord(previousPageRaw, pageRaw).first, own) != null
+        val cameIn = from?.sentence == true
         val goesOn = next?.let { crossing(text, it) }
-        return speechOf(extractBlocks(text, open = cameIn), cameIn, goesOn)
+        val speech = speechOf(extractBlocks(text, open = cameIn), cameIn, goesOn)
+        val handover = Handover(word = next != nextPageRaw, sentence = goesOn != null)
+        return speech.copy(handover = handover)
     }
 
     /**
@@ -132,12 +147,12 @@ object SpeechText {
     @Suppress("ReturnCount")
     private fun crossing(before: String, after: String): Carry? {
         val end = extractBlocks(before).lastOrNull() ?: return null
-        if (end.kind != BlockKind.PARAGRAPH || TERMINAL_SENTENCE_PUNCT.containsMatchIn(end.text)) return null
-        val opening = speechLines(after).firstOrNull { it.isNotEmpty() } ?: return null
-        // A chapter title or a list item ("b.", "iv)") starts something new.
-        if (isTitleLine(opening, isFirstBlock = false, nextLine = null) || LIST_MARKER.containsMatchIn(opening)) {
-            return null
-        }
+        if (end.kind != BlockKind.PARAGRAPH || end.endsSentence) return null
+        val lines = speechLines(after).filter { it.isNotEmpty() }
+        val opening = lines.firstOrNull() ?: return null
+        // A title, a section heading or a list item ("b.", "iv)", "2.", a bullet) starts something new.
+        val heading = headingKind(opening, isFirstBlock = false, BlockKind.PARAGRAPH, lines.getOrNull(1))
+        if (heading != null || LIST_MARKER.containsMatchIn(opening)) return null
         val blocks = extractBlocks(after, open = true)
         val first = blocks.firstOrNull() ?: return null
         val sentences = splitSentences(expandAbbreviations(first.text))
@@ -494,7 +509,8 @@ object SpeechText {
     private val TERMINAL_PUNCT = Regex("[.!?:][\"'”’)]?$")
     private val TERMINAL_SENTENCE_PUNCT = Regex("[.!?][\"'”’)]?$")
     private val CONTINUATION_END = Regex("[,;:\\-]$")
-    private val LIST_MARKER = Regex("^(?:\\p{L}|[ivx]{1,4})[.)](?:\\s|$)")
+    private val LIST_MARKER =
+        Regex("^(?:(?:\\p{L}|[ivx]{1,4}|\\d{1,3})[.)](?:\\s|$)|[\u2022\u25AA\u25A0\u25E6\u2023\u2043\u25CF*-]\\s)")
     private val INLINE_SPACES = Regex("[ \\t]+")
     private val WHITESPACE = Regex("\\s+")
     private val SENTENCE_SPLIT = Regex("(?<=[.!?])(?<!(?:^|\\s)\\p{Lu}\\.)\\s+")

@@ -40,6 +40,7 @@ import com.flowfolio.core.pdf.PdfDocument
 import com.flowfolio.core.pdf.PdfException
 import com.flowfolio.core.reflow.CodeFace
 import com.flowfolio.core.reflow.Locator
+import com.flowfolio.core.voice.Handover
 import com.flowfolio.core.voice.Overleaf
 import com.flowfolio.core.voice.PageSpeech
 import com.flowfolio.core.voice.SpeechSegment
@@ -863,9 +864,12 @@ class ReaderViewModel @Inject constructor(
     /** What of the page before's speech is said from each page: the rest of the sentence its break cut. */
     private val carriedIn = java.util.concurrent.ConcurrentHashMap<Int, List<String>>()
 
-    /** The page narration last turned to, so a turn made at a word is not made again when the next sentence starts. */
+    /** What each page's speech left out at its top, because the page before took it ([Handover]). */
+    private val handovers = java.util.concurrent.ConcurrentHashMap<Int, Handover>()
+
+    /** The page whose cut last sentence has turned the page at a word, so the turn is made once, not at every word. */
     @Volatile
-    private var narratedPage: Int = -1
+    private var turnedAtWord: Int = -1
 
     /** What the lock screen, the notifications and a headset ask of this reader's narrator ([NarrationHub]). */
     private val narrationCommands = object : NarrationCommands {
@@ -1101,14 +1105,15 @@ class ReaderViewModel @Inject constructor(
                 start -= overleaf.char
                 end -= overleaf.char
             }
-            onNarratorPageAdvance(nextPage, atWord = true)
+            if (turnedAtWord != segmentPage) {
+                turnedAtWord = segmentPage
+                showNarratedPage(nextPage)
+            }
         }
         spokenJob?.cancel()
         spokenJob = viewModelScope.launch(Dispatchers.Default) {
             val text = pageText(page) ?: return@launch
-            val places = spokenPlaces.getOrPut(page) {
-                SpokenPlaces(text.text, carriedIn[page].orEmpty() + narratorSegments[page].orEmpty().map { it.text })
-            }
+            val places = placesOn(page, text.text)
             val sentence = places.sentence(index) ?: return@launch
             val word = if (start >= 0) places.word(index, start, end) else null
             val marks = ArrayList<Annotation>(2)
@@ -1125,6 +1130,18 @@ class ReaderViewModel @Inject constructor(
             }
             if (_narrating.value) spokenMarks.value = marks
         }
+    }
+
+    /**
+     * [page]'s spoken sentences matched to its [text]: what the page before carried over, then its own. A page whose
+     * own sentences are not prepared yet is matched for now, and kept only once they are.
+     */
+    private fun placesOn(page: Int, text: String): SpokenPlaces {
+        spokenPlaces[page]?.let { return it }
+        val own = narratorSegments[page]
+        val places = SpokenPlaces(text, carriedIn[page].orEmpty() + own.orEmpty().map { it.text })
+        if (own != null) spokenPlaces[page] = places
+        return places
     }
 
     private fun spokenAnnotation(id: Long, page: Int, range: IntRange, rects: List<PageRect>, color: HighlightColor) =
@@ -1163,7 +1180,7 @@ class ReaderViewModel @Inject constructor(
         pageReadJob?.cancel()
         nextPrefetchJob?.cancel()
         pageReadJob = viewModelScope.launch {
-            narratedPage = page
+            turnedAtWord = -1
             val nextPage = if (_narratorContinuous.value) findNextReadablePage(page + 1) else null
             val segments = prepareSpeech(page, continuing, nextPage)
             if (segments.isEmpty()) {
@@ -1203,19 +1220,28 @@ class ReaderViewModel @Inject constructor(
     }
 
     /**
-     * The voice moved on to [newPage]: as its first sentence starts, or [atWord], at the first of its words in a
-     * sentence the page before began (the sentence under way still belongs to that page, for the skip buttons).
+     * Shows [page] while the voice is still in a sentence the page before began, at the first of [page]'s words in
+     * it. Only the view turns: the narrator's own move to [page] ([onNarratorPageAdvance]) follows when the sentence
+     * ends, and prepares the pages ahead.
      */
-    private fun onNarratorPageAdvance(newPage: Int, atWord: Boolean = false) {
-        if (!_narrating.value || newPage == narratedPage) return
-        narratedPage = newPage
+    private fun showNarratedPage(page: Int) {
+        if (!_narrating.value) return
+        lastTurnAt = android.os.SystemClock.uptimeMillis()
+        val ready = _state.value as? ReaderState.Ready ?: return
+        anchorPage = page.coerceIn(0, (ready.pageCount - 1).coerceAtLeast(0))
+        publishReady()
+        replan()
+        saveProgress()
+        publishNowPlaying()
+    }
+
+    private fun onNarratorPageAdvance(newPage: Int) {
+        if (!_narrating.value) return
         lastTurnAt = android.os.SystemClock.uptimeMillis()
         val ready = _state.value as? ReaderState.Ready ?: return
         anchorPage = newPage.coerceIn(0, (ready.pageCount - 1).coerceAtLeast(0))
-        if (!atWord) {
-            currentSegmentPage = anchorPage
-            currentSegmentIndex = 0
-        }
+        currentSegmentPage = anchorPage
+        currentSegmentIndex = 0
         publishReady()
         replan()
         saveProgress()
@@ -1242,7 +1268,8 @@ class ReaderViewModel @Inject constructor(
 
     /**
      * Prepares [page]'s speech ([SpeechText.pageSpeech]), [continuing] from the page before or starting on it, and
-     * finishing on it a sentence that runs on to [nextPage]; returns its sentences.
+     * finishing on it a sentence that runs on to [nextPage]; returns its sentences. Read on, the page leaves out only
+     * what the page before was prepared to take from it ([handovers]): one prepared without it took nothing.
      */
     private suspend fun prepareSpeech(page: Int, continuing: Boolean, nextPage: Int?): List<SpeechSegment> {
         val previousRaw = if (page > 0) pageText(page - 1)?.text else null
@@ -1250,11 +1277,15 @@ class ReaderViewModel @Inject constructor(
         // Only the very next page goes on with this one: a blank page between ends what was cut.
         val following = nextPage?.takeIf { it == page + 1 }
         val nextRaw = following?.let { pageText(it)?.text.orEmpty() }
-        val speech: PageSpeech = SpeechText.pageSpeech(ownRaw, previousRaw, nextRaw, continuing)
+        val from = if (continuing) handovers[page] else null
+        val speech: PageSpeech = SpeechText.pageSpeech(ownRaw, previousRaw, nextRaw, from)
         narratorSegments[page] = speech.segments
-        if (!continuing) carriedIn.remove(page)
+        if (from?.sentence != true) carriedIn.remove(page)
         spokenPlaces.remove(page)
+        handovers.remove(page + 1)
+        nextPage?.let { handovers.remove(it) }
         if (following != null) {
+            handovers[following] = speech.handover
             val overleaf = speech.overleaf
             if (overleaf != null) {
                 overleafs[page] = following to overleaf
