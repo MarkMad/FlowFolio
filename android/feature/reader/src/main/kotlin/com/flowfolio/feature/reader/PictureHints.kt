@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -34,36 +34,39 @@ import kotlin.math.roundToInt
 @Composable
 internal fun BoxScope.PictureHints(links: Map<Int, List<ReaderLink>>, framesFor: (IntSize) -> List<PageFrames.Frame>) {
     val size = LocalWindowInfo.current.containerSize
-    val frames = framesFor(size)
-    val pulse by rememberInfiniteTransition(label = "pictureHint").animateFloat(
+    val hints = framesFor(size).flatMap { frame ->
+        links[frame.page].orEmpty().filter { it.target is LinkTarget.Picture }.map { frame to it }
+    }
+    // No pictures, no pulse: an infinite transition asks for every frame while it exists, even unread.
+    if (hints.isEmpty()) return
+    val pulse = rememberInfiniteTransition(label = "pictureHint").animateFloat(
         initialValue = HINT_ALPHA_LO,
         targetValue = HINT_ALPHA_HI,
         animationSpec = infiniteRepeatable(tween(HINT_PULSE_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "pictureHintAlpha"
     )
-    for (frame in frames) {
-        for (link in links[frame.page].orEmpty()) {
-            if (link.target !is LinkTarget.Picture) continue
-            val x = frame.x + link.right * frame.w
-            val y = frame.y + link.bottom * frame.h
-            Box(
-                Modifier
-                    .offset { IntOffset((x - HINT_BOX.toPx()).roundToInt(), (y - HINT_BOX.toPx()).roundToInt()) }
-                    .size(HINT_BOX)
-                    .background(
-                        FlowFolio.palette.backgroundDeep.copy(alpha = HINT_BG_ALPHA),
-                        RoundedCornerShape(topStart = HINT_RADIUS, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                FlowFolioGlyph(
-                    Glyph.Search,
-                    stringResource(R.string.reader_picture_hint),
-                    color = FlowFolio.palette.ink.copy(alpha = pulse),
-                    size = HINT_GLYPH,
-                    glow = false
-                )
-            }
+    for ((frame, link) in hints) {
+        val x = frame.x + link.right * frame.w
+        val y = frame.y + link.bottom * frame.h
+        Box(
+            Modifier
+                .offset { IntOffset((x - HINT_BOX.toPx()).roundToInt(), (y - HINT_BOX.toPx()).roundToInt()) }
+                .size(HINT_BOX)
+                .background(
+                    FlowFolio.palette.backgroundDeep.copy(alpha = HINT_BG_ALPHA),
+                    RoundedCornerShape(topStart = HINT_RADIUS, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            // The pulse is read while drawing, so it redraws the glyph without recomposing the hints.
+            FlowFolioGlyph(
+                Glyph.Search,
+                stringResource(R.string.reader_picture_hint),
+                Modifier.graphicsLayer { alpha = pulse.value },
+                color = FlowFolio.palette.ink,
+                size = HINT_GLYPH,
+                glow = false
+            )
         }
     }
 }

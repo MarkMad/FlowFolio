@@ -43,6 +43,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
   "Continue searching" finds the next 50 from there, so a common word no longer reads the whole book. A chapter's
   heading and its first line no longer run together in the results ("Purnesse FamilyAs Ves" reads "Purnesse
   Family As Ves").
+- **An open book rests when you do.** A book left open on a page with no pictures kept the processor busy, about
+  half of one core on a mid-range phone; it now uses none. With "Hide controls after" set to Never, the reader's
+  tools also redrew the page-edge strip four times a second for as long as they showed; they now draw once.
+
+### Reader
+- `PictureHints` starts its pulse only when a page shown has a picture: an infinite transition asks for every frame
+  while it exists, even when nothing reads it. The pulse is read in a `graphicsLayer`, so with pictures it redraws
+  the glyph without recomposing the hints. Measured on the emulator, the main thread on an idle page went from about
+  5% of a core to none.
+- `ChromeClock.tick` writes the time only when the countdown line would move: with Never, or while a panel holds the
+  chrome, it moved nothing yet redrew the line every 250 ms or every frame. The line has its own `graphicsLayer`, so
+  a moving countdown no longer re-records the dock, the riffle strip included. `ChromeClock` takes its clock
+  (`ChromeClockTest`).
 
 ### Narrator
 - `SpeechText.pageSpeech` reads a page break as a line break: where a page's last paragraph has not ended its
