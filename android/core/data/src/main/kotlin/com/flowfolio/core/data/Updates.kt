@@ -251,8 +251,8 @@ class Updates @Inject constructor(
     private val full: Boolean by lazy { BundledPacks.present(context) }
 
     internal companion object {
-        const val RELEASES = "https://api.github.com/repos/mgmourad/FlowFolio/releases?per_page=10"
-        const val RELEASES_PAGE = "https://github.com/mgmourad/FlowFolio/releases/latest"
+        const val RELEASES = "https://api.github.com/repos/MarkMad/FlowFolio/releases?per_page=10"
+        const val RELEASES_PAGE = "https://github.com/MarkMad/FlowFolio/releases/latest"
         const val APK_TYPE = "application/vnd.android.package-archive"
         const val UPDATE_DIR = "updates"
         const val TIMEOUT_MS = 20_000
