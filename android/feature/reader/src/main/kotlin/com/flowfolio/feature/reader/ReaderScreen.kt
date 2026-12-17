@@ -88,6 +88,7 @@ fun ReaderScreen(
     // Time read (slice 6): a session runs while the reader is in front, and page turns keep it going.
     LifecycleResumeEffect(readingTime) {
         readingTime.onResume()
+        viewModel.onReaderResumed()
         onPauseOrDispose { readingTime.onPause() }
     }
     val unit = (state as? ReaderState.Ready)?.unit

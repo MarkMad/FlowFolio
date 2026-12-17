@@ -1021,6 +1021,21 @@ class ReaderViewModel @Inject constructor(
         if (narrator == null) viewModelScope.launch { ensureNarratorReady() }
     }
 
+    /**
+     * The reader is back in front: the phone's default speech engine may have been changed in its settings meanwhile
+     * (ADR-0060), so a narrator bound to the old engine is rebuilt on the new one and its voices reloaded.
+     */
+    @Suppress("ReturnCount")
+    fun onReaderResumed() {
+        val current = narrator ?: return
+        if (!NarratorEngine.changed(current.engine, NarratorEngine.preferred(context))) return
+        val wasNarrating = _narrating.value
+        stopNarration()
+        current.release()
+        narrator = null
+        if (wasNarrating) startNarration() else viewModelScope.launch { ensureNarratorReady() }
+    }
+
     /** Opens the phone's own speech settings: more voices, and the engine itself. */
     fun openSpeechSettings() {
         runCatching { context.startActivity(Narrator.settingsIntent()) }

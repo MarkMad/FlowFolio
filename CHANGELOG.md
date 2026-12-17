@@ -14,6 +14,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - `Narrator` creates `TextToSpeech` without an engine name, so it binds to the phone's default engine (ADR-0060,
   superseding ADR-0059's engine choice). `preferredEngine` and `GOOGLE_ENGINE` are gone; the manifest's
   `TTS_SERVICE` query stays, since Android 11+ needs it to see any engine.
+- A narrator already running is rebuilt on the new engine when the reader comes back to the reader screen after
+  changing the phone's engine, so the new engine and its voices are used without reopening the book.
 
 ## [0.7.0-beta.8] - 2026-11-13
 
