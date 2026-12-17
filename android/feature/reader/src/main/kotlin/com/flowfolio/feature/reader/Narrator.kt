@@ -77,6 +77,9 @@ internal class Narrator(context: Context) {
         return ok
     }
 
+    /** The engine this narrator bound to when it was created, to notice the phone switching engines (ADR-0060). */
+    val engine: String? get() = runCatching { tts.defaultEngine }.getOrNull()
+
     /** The voices this engine has installed or can stream, for the voice picker. */
     fun voices(): List<android.speech.tts.Voice> = runCatching {
         tts.voices.orEmpty().filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in it.features }

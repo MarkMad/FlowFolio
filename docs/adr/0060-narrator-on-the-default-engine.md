@@ -30,6 +30,10 @@ text-to-speech settings. `preferredEngine` and `GOOGLE_ENGINE` are removed. The 
 query: on Android 11+ `TextToSpeech` needs it to see any engine, the default included. The panel's "More voices"
 already opens the phone's speech settings, which is where the engine is changed.
 
+When the reader changes the phone's engine while a book is open, the narrator bound to the old one is rebuilt on the
+new engine the next time the reader screen comes to the front (and narration resumes if it was reading), so the new
+engine and its voice list are used without reopening the book.
+
 ## Consequences
 
 - Positive: FlowFolio follows the reader's choice of engine. Phones whose default is Google's read as before.
