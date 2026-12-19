@@ -7,7 +7,8 @@ the decision log) is in `docs/project-history.md`. Keep this file short: put his
 ## Status
 
 The project is complete (owner sign-off 2026-11-12, `docs/plans/project-signoff.md`); work is maintenance: tweaks
-and fixes in batches, each released through the workflow. Latest release: **0.7.0-beta.8 (build 700008)**.
+and fixes in batches, each released through the workflow. Latest release: **0.7.0-beta.9 (build 700009)**, the fork's first, signed with its own key
+(ADR-0062).
 In flight: the narrator on the phone's default engine (ADR-0060, proposed, PR #34) and big EPUBs (ADR-0061,
 proposed).
 

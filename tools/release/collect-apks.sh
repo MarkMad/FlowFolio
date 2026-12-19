@@ -13,7 +13,7 @@ out=${1:?out dir}
 props=android/gradle.properties
 version=$(grep '^flowfolio.versionName=' "$props" | cut -d= -f2)
 code=$(grep '^flowfolio.versionCode=' "$props" | cut -d= -f2)
-release_cert=59fbae55543949a03ffbdf08092b60792346b34cc6bbf803bae5241eee4ee004
+release_cert=1c4e319f1eedba2f356ebf16bb2c54e2a8c5240c2e0132e22cd1203402e314dd
 apks=android/app/build/outputs/apk
 signer=$(ls -d "${ANDROID_HOME:?ANDROID_HOME}"/build-tools/* | sort -V | tail -1)/apksigner
 mkdir -p "$out"
