@@ -63,6 +63,14 @@ fun PaperStyle.tone(appDark: Boolean, rustic: Boolean = false): PageTone = when 
     PaperStyle.RUSTIC -> PageTone.RUSTIC
 }
 
+/**
+ * The tone the reader draws [state] in: a ready book's own, and until then the one [paper] gives. That is the colour
+ * the book-opening animation fills the screen with, so a book that is still loading no longer flashes white paper
+ * between the animation and its first page.
+ */
+internal fun toneOf(state: ReaderState, paper: PaperStyle, appDark: Boolean, rustic: Boolean): PageTone =
+    (state as? ReaderState.Ready)?.tone ?: paper.tone(appDark, rustic)
+
 /** The open book's pages run right to left. */
 internal val LocalRightToLeft = staticCompositionLocalOf { false }
 

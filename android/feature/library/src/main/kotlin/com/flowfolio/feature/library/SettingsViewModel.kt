@@ -72,6 +72,7 @@ data class SettingsActions(
     val onDownloadUpdate: () -> Unit = {},
     val onInstallUpdate: () -> Unit = {},
     val onDismissUpdate: () -> Unit = {},
+    val onSkipUpdate: () -> Unit = {},
     val onAutoUpdate: (Boolean) -> Unit = {},
     /** Listening to a stream address before keeping it (owner, M5 round). */
     val onAudition: (String) -> Unit = {},
@@ -195,6 +196,13 @@ class SettingsViewModel @Inject constructor(
     fun dismissUpdate() {
         updating?.cancel()
         _update.value = UpdateState.Idle
+    }
+
+    /** Skip this version: the automatic check stops offering the build found (and older ones) until a newer one. */
+    fun skipUpdate() {
+        val release = (_update.value as? UpdateState.Available)?.release ?: return
+        _update.value = UpdateState.Idle
+        viewModelScope.launch { repo.setSkippedUpdateCode(release.versionCode) }
     }
 
     private fun check(download: Boolean) {

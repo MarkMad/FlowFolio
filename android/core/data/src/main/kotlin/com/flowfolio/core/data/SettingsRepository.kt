@@ -63,6 +63,9 @@ interface SettingsRepository {
     /** Remembers the build whose "what's new" was shown, so the popup comes once per update. */
     suspend fun setLastSeenVersionCode(code: Long) = Unit
 
+    /** "Skip this version": the update check stops offering builds up to [code] on its own. */
+    suspend fun setSkippedUpdateCode(code: Long) = Unit
+
     /** Turns first-use tips and the reader demo on or off ("never show tips again"). */
     suspend fun setTipsEnabled(enabled: Boolean) = Unit
 
@@ -187,6 +190,10 @@ class DefaultSettingsRepository @Inject constructor(private val source: Settings
 
     override suspend fun setLastSeenVersionCode(code: Long) {
         source.setLastSeenVersionCode(code)
+    }
+
+    override suspend fun setSkippedUpdateCode(code: Long) {
+        source.setSkippedUpdateCode(code)
     }
 
     override suspend fun setTipsEnabled(enabled: Boolean) {

@@ -166,7 +166,8 @@ class MainActivity : ComponentActivity() {
             UpdateBanner(
                 release,
                 onOpen = appViewModel::onUpdateOpen,
-                onDismiss = appViewModel::dismissUpdate
+                onDismiss = appViewModel::dismissUpdate,
+                onSkip = appViewModel::skipUpdate
             )
         }
         val updatedTo by appViewModel.updatedTo.collectAsStateWithLifecycle()

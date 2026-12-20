@@ -9,6 +9,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 - **No crash on first open without a connection.** Opening FlowFolio for the first time, or right after an
   update, while offline or behind a firewall that blocks it no longer crashes the app; the "what's new" notes wait
   for the next open with a connection.
+- **No white flash when a book opens.** In dark mode, or on any paper other than white, a book that took a moment
+  to load showed a white page between the opening animation and its first page. It now waits on your own paper
+  colour.
+- **Skip an update.** The update banner has a Skip button, and Settings has "Skip this version": that build is not
+  offered again until a newer one is published. Checking for updates in Settings still shows it.
+- **Development builds no longer offer releases.** A release installs as a separate app beside a development
+  build, with an empty library, rather than updating it; Settings now says so instead of offering it.
 
 ## [0.7.0-beta.9] - 2026-12-20
 
