@@ -5,6 +5,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### For readers
+- **No crash on first open without a connection.** Opening FlowFolio for the first time, or right after an
+  update, while offline or behind a firewall that blocks it no longer crashes the app; the "what's new" notes wait
+  for the next open with a connection.
+
 ## [0.7.0-beta.9] - 2026-12-20
 
 ### For readers

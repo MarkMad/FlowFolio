@@ -133,7 +133,12 @@ class AppViewModel @Inject constructor(
     private val _whatsNew = MutableStateFlow<Release?>(null)
     val whatsNew: StateFlow<Release?> = _whatsNew.asStateFlow()
 
-    /** Whether the app was just updated, and if so holds the new release's notes for the "what's new" popup. */
+    /**
+     * Whether the app was just updated, and if so holds the new release's notes for the "what's new" popup.
+     *
+     * The notes come from the releases page, which may be out of reach (offline, or a firewall blocking the app): then
+     * there is no popup this time, and as nothing is marked seen, it is owed again at the next open.
+     */
     fun checkWhatsNew() {
         viewModelScope.launch {
             val current = updates.installedCode()
@@ -141,12 +146,12 @@ class AppViewModel @Inject constructor(
             if (seen == 0L) {
                 // First install: the "what's new" is owed too, but it waits for the tour (the dialog gates on
                 // [tutorialSeen]); dismissing it remembers this build. Nothing is marked here.
-                _whatsNew.value = updates.latestRelease()
+                _whatsNew.value = runCatching { updates.latestRelease() }.getOrNull()
                 return@launch
             }
             if (current > seen) {
                 _updatedTo.value = updates.installedName()
-                updates.latestRelease()?.let { _whatsNew.value = it }
+                runCatching { updates.latestRelease() }.getOrNull()?.let { _whatsNew.value = it }
             }
         }
     }
