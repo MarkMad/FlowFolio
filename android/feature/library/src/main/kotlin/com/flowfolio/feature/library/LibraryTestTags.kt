@@ -95,6 +95,7 @@ object LibraryTestTags {
     const val UPDATE_ROW = "settings_update_row"
     const val UPDATE_SAID = "settings_update_said"
     const val UPDATE_ACTION = "settings_update_action"
+    const val UPDATE_SKIP = "settings_update_skip"
     const val CACHE_SIZE = "settings_cache_size"
     const val CACHE_CLEAR = "settings_cache_clear"
     const val RESET = "settings_reset"

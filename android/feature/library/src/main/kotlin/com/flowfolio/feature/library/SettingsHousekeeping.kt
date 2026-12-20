@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.flowfolio.core.data.UpdateFailure
 import com.flowfolio.core.data.UpdateState
+import com.flowfolio.core.designsystem.ButtonStyle
 import com.flowfolio.core.designsystem.FlowFolio
+import com.flowfolio.core.designsystem.FlowFolioButton
 import com.flowfolio.core.designsystem.FlowFolioGhostButton
 import com.flowfolio.core.designsystem.FlowFolioPrimaryButton
 import com.flowfolio.core.designsystem.FlowFolioType
@@ -78,6 +80,16 @@ private fun UpdateRow(state: UpdateState, actions: SettingsActions) {
             )
         }
         UpdateButtons(state, actions) { showingNotes = true }
+        // On a line of its own: three buttons side by side do not fit the folded screen.
+        if (state is UpdateState.Available) {
+            FlowFolioButton(
+                stringResource(R.string.settings_update_skip),
+                onClick = actions.onSkipUpdate,
+                modifier = Modifier.testTag(LibraryTestTags.UPDATE_SKIP),
+                style = ButtonStyle.GHOST,
+                small = true
+            )
+        }
     }
     if (showingNotes && state is UpdateState.Available) {
         ReleaseNotes(state.release.notes, onDismiss = { showingNotes = false })
@@ -144,6 +156,7 @@ private fun failureSaid(reason: UpdateFailure): Int = when (reason) {
     UpdateFailure.BUSY -> R.string.settings_update_busy
     UpdateFailure.UNEXPECTED -> R.string.settings_update_unexpected
     UpdateFailure.DOWNLOAD -> R.string.settings_update_broken
+    UpdateFailure.DEV_BUILD -> R.string.settings_update_dev_build
 }
 
 /** Check, or Install and What's new when a build is found; a way out while it downloads. */

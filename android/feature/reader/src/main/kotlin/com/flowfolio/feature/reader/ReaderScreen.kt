@@ -53,7 +53,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.flowfolio.core.designsystem.FlowFolio
+import com.flowfolio.core.designsystem.LocalAppStyle
 import com.flowfolio.core.designsystem.color
+import com.flowfolio.core.model.AppStyle
 import com.flowfolio.core.model.Bookmark
 import com.flowfolio.core.pagecurl.config.PageCurlConfig
 import com.flowfolio.core.pagecurl.config.rememberPageCurlConfig
@@ -93,7 +95,12 @@ fun ReaderScreen(
     val unit = (state as? ReaderState.Ready)?.unit
     LaunchedEffect(unit) { if (unit != null) readingTime.onActivity() }
 
-    val tone = (state as? ReaderState.Ready)?.tone ?: PageTone.PRINTED
+    val tone = toneOf(
+        state,
+        userSettings.paperStyle,
+        appDark = FlowFolio.palette.dark,
+        rustic = LocalAppStyle.current == AppStyle.RUSTIC
+    )
     val marks = placedRibbons(viewModel, bookmarks)
     val readMillis by readingTime.readMillis.collectAsStateWithLifecycle()
     CompositionLocalProvider(

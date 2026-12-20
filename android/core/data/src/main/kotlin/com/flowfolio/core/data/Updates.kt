@@ -29,6 +29,9 @@ data class Release(
     val notes: String
 )
 
+/** Whether "Skip this version", chosen for build [skippedCode], covers this build (it and older ones are skipped). */
+fun Release.skippedBy(skippedCode: Long): Boolean = versionCode <= skippedCode
+
 /** Where checking for an update has got to. */
 sealed interface UpdateState {
     data object Idle : UpdateState
@@ -70,7 +73,13 @@ enum class UpdateFailure {
     UNEXPECTED,
 
     /** The APK arrived short of the size the releases page gave. */
-    DOWNLOAD
+    DOWNLOAD,
+
+    /**
+     * This is a development build (`com.flowfolio.dev`). Android treats releases (`com.flowfolio`) as another app, so
+     * installing one would add a second FlowFolio, with an empty library, instead of updating this one.
+     */
+    DEV_BUILD
 }
 
 /** Carries [reason] from the connection up to the screen, which is the only place it is any use. */
@@ -100,6 +109,7 @@ class Updates @Inject constructor(
      * the next alpha.
      */
     suspend fun latest(): Release? = withContext(io) {
+        if (isDevBuild(context.packageName)) throw UpdateUnavailable(UpdateFailure.DEV_BUILD)
         newest(JSONArray(get(RELEASES)))?.takeIf { it.versionCode > installed().second }
     }
 
@@ -278,6 +288,12 @@ class Updates @Inject constructor(
             return apks.firstOrNull { universal.containsMatchIn(it) } ?: apks.firstOrNull()
                 ?: if (full) pickApk(names, abis, full = false) else null
         }
+
+        /** Debug builds carry this suffix on their application id (`app/build.gradle.kts`). */
+        private const val DEV_SUFFIX = ".dev"
+
+        /** Whether [packageName] is a development build, which releases cannot update ([UpdateFailure.DEV_BUILD]). */
+        fun isDevBuild(packageName: String): Boolean = packageName.endsWith(DEV_SUFFIX)
 
         private val UNIVERSAL = Regex("""-\d+\.apk$""")
         private val UNIVERSAL_FULL = Regex("""-\d+\.full\.apk$""")

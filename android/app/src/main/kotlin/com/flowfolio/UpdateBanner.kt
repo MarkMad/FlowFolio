@@ -24,10 +24,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.flowfolio.core.data.Release
+import com.flowfolio.core.designsystem.ButtonStyle
 import com.flowfolio.core.designsystem.FlowFolio
+import com.flowfolio.core.designsystem.FlowFolioButton
 import com.flowfolio.core.designsystem.FlowFolioGlyph
 import com.flowfolio.core.designsystem.FlowFolioType
 import com.flowfolio.core.designsystem.Glyph
@@ -37,15 +40,17 @@ import com.flowfolio.core.designsystem.glass
 /**
  * The automatic update check's notice (Phase 4 M5): a glass card that drops from the top over every screen, saying a
  * newer build is available. A tap opens Settings at the update section; the close glyph dismisses it until the next
- * check finds a build again.
+ * check finds a build again; Skip stops it coming back for this build (and older ones) at all.
  */
 @Composable
-internal fun UpdateBanner(release: Release, onOpen: () -> Unit, onDismiss: () -> Unit) = UpdateBanner(
-    stringResource(R.string.update_banner_title),
-    stringResource(R.string.update_banner_text, release.versionName),
-    onOpen,
-    onDismiss
-)
+internal fun UpdateBanner(release: Release, onOpen: () -> Unit, onDismiss: () -> Unit, onSkip: () -> Unit) =
+    UpdateBanner(
+        stringResource(R.string.update_banner_title),
+        stringResource(R.string.update_banner_text, release.versionName),
+        onOpen,
+        onDismiss,
+        onSkip
+    )
 
 /** The app updated itself (owner, 2026-11-11): the same banner, saying so; a tap just puts it away. */
 @Composable
@@ -57,7 +62,13 @@ internal fun UpdatedBanner(versionName: String, onDismiss: () -> Unit) = UpdateB
 )
 
 @Composable
-private fun UpdateBanner(title: String, text: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+private fun UpdateBanner(
+    title: String,
+    text: String,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    onSkip: (() -> Unit)? = null
+) {
     var visible by remember { mutableStateOf(true) }
     Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 10.dp), contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
@@ -94,6 +105,7 @@ private fun UpdateBanner(title: String, text: String, onOpen: () -> Unit, onDism
                         maxLines = 1
                     )
                 }
+                onSkip?.let { skip -> SkipButton { visible = false.also { skip() } } }
                 FlowFolioGlyph(
                     Glyph.Back,
                     stringResource(R.string.update_banner_dismiss),
@@ -111,6 +123,19 @@ private fun UpdateBanner(title: String, text: String, onOpen: () -> Unit, onDism
         }
     }
 }
+
+/** "Skip": this build is not offered again on its own. */
+@Composable
+private fun SkipButton(onClick: () -> Unit) = FlowFolioButton(
+    stringResource(R.string.update_banner_skip),
+    onClick = onClick,
+    modifier = Modifier.padding(start = 12.dp).testTag(UPDATE_BANNER_SKIP),
+    style = ButtonStyle.GHOST,
+    small = true
+)
+
+/** The banner's Skip button, for device tests. */
+internal const val UPDATE_BANNER_SKIP = "update_banner_skip"
 
 private val MAX_WIDTH = 480.dp
 private const val FILL_ALPHA = 0.9f

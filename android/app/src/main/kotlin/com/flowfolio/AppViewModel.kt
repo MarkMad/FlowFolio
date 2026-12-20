@@ -7,6 +7,7 @@ import com.flowfolio.core.data.Release
 import com.flowfolio.core.data.SettingsRepository
 import com.flowfolio.core.data.Updates
 import com.flowfolio.core.data.flow.DynamicFlow
+import com.flowfolio.core.data.skippedBy
 import com.flowfolio.core.model.AppStyle
 import com.flowfolio.core.model.FlowNotice
 import com.flowfolio.core.model.MaterialSeed
@@ -101,7 +102,10 @@ class AppViewModel @Inject constructor(
         lastCheck = now
         installing = viewModelScope.launch {
             val release = runCatching { updates.latest() }.getOrNull() ?: return@launch
-            if (!settings.settings.first().autoUpdate) {
+            val saved = settings.settings.first()
+            // "Skip this version": neither the banner nor an automatic install for it; Settings still finds it.
+            if (release.skippedBy(saved.skippedUpdateCode)) return@launch
+            if (!saved.autoUpdate) {
                 // Off: say so, and leave Install and What's new to Settings.
                 _updateAvailable.value = release
                 return@launch
@@ -127,6 +131,13 @@ class AppViewModel @Inject constructor(
     /** The reader dismissed the banner; it stays down until the next check finds a build again. */
     fun dismissUpdate() {
         _updateAvailable.value = null
+    }
+
+    /** The banner's Skip: this build (and older ones) is not offered again until a newer one is published. */
+    fun skipUpdate() {
+        val release = _updateAvailable.value ?: return
+        _updateAvailable.value = null
+        viewModelScope.launch { settings.setSkippedUpdateCode(release.versionCode) }
     }
 
     /** The release whose "what's new" notes are owed after an update; null once shown, or on a first install. */

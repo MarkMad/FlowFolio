@@ -149,6 +149,7 @@ fun SettingsScreen(
             onDownloadUpdate = viewModel::downloadUpdate,
             onInstallUpdate = viewModel::installUpdate,
             onDismissUpdate = viewModel::dismissUpdate,
+            onSkipUpdate = viewModel::skipUpdate,
             onAutoUpdate = viewModel::setAutoUpdate
         ),
         audition,

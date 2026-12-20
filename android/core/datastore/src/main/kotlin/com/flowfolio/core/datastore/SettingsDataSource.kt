@@ -84,6 +84,7 @@ class SettingsDataSource @Inject constructor(private val store: DataStore<Prefer
             seenGuides = p[SEEN_GUIDES].orEmpty(),
             materialSeed = p[MATERIAL_SEED].toEnum(defaults.materialSeed),
             lastSeenVersionCode = p[LAST_SEEN_VERSION_CODE] ?: defaults.lastSeenVersionCode,
+            skippedUpdateCode = p[SKIPPED_UPDATE_CODE] ?: defaults.skippedUpdateCode,
             tipsEnabled = p[TIPS_ENABLED] ?: defaults.tipsEnabled
         )
     }
@@ -265,6 +266,11 @@ class SettingsDataSource @Inject constructor(private val store: DataStore<Prefer
         store.edit { it[LAST_SEEN_VERSION_CODE] = code }
     }
 
+    /** Remembers the build "Skip this version" was chosen for. */
+    suspend fun setSkippedUpdateCode(code: Long) {
+        store.edit { it[SKIPPED_UPDATE_CODE] = code }
+    }
+
     /** Turns first-use tips and the reader demo on or off ("never show tips again"). */
     suspend fun setTipsEnabled(enabled: Boolean) {
         store.edit { it[TIPS_ENABLED] = enabled }
@@ -331,6 +337,7 @@ class SettingsDataSource @Inject constructor(private val store: DataStore<Prefer
         val ATMOSPHERES = stringPreferencesKey("atmospheres")
         val SEEN_GUIDES = stringSetPreferencesKey("seen_guides")
         val LAST_SEEN_VERSION_CODE = longPreferencesKey("last_seen_version_code")
+        val SKIPPED_UPDATE_CODE = longPreferencesKey("skipped_update_code")
         val TIPS_ENABLED = booleanPreferencesKey("tips_enabled")
     }
 }
